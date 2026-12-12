@@ -1,7 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BookOpen, Check, Globe2, LogOut, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  Globe2,
+  Images,
+  LogOut,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import { homeDeck } from '../game/engine'
 import type { Mode } from '../game/engine'
+import { PropertyCard } from './Illustrations'
 import { useText } from './language'
 import { soundOn, toggleSound } from './sound'
 import { Brand } from './Brand'
@@ -146,6 +158,7 @@ export function Variant({ value, onChange }: { value: Mode; onChange?: (value: M
 
 export function Rules() {
   const { t } = useText()
+  const [gallery, showGallery] = useState(false)
   return (
     <article className="rules">
       <p>
@@ -154,10 +167,24 @@ export function Rules() {
           'Buy low and sell high. Your final score is the total value of your bills and checks.',
         )}
       </p>
+      <details className="catalogue" onToggle={(e) => showGallery(e.currentTarget.open)}>
+        <summary>
+          <Images size={18} />
+          {t('Prohlédnout všech 30 domů', 'Browse all 30 properties')}
+          <ChevronDown size={18} />
+        </summary>
+        {gallery && (
+          <div className="catalogue-cards">
+            {homeDeck.map((value) => (
+              <PropertyCard key={value} value={value} />
+            ))}
+          </div>
+        )}
+      </details>
       <h3>{t('Příprava', 'Setup')}</h3>
       <p>
         {t(
-          'Hraje 3–6 hráčů, volná místa můžeš obsadit boty. Ve hře je 30 domů s hodnotami 1–30 a 30 šeků. Každý šek existuje dvakrát, od 2 do 15 tisíc a dva neplatné za nulu. Jedna bankovka má hodnotu 1 000 $.',
+          'Ke stolu se vejde 3–6 hráčů včetně botů. Ve hře je 30 domů s čísly 1–30 a 30 šeků. Šeky v hodnotě 2 až 15 tisíc jsou v balíčku vždy dvakrát. Další dva jsou neplatné a nemají žádnou hodnotu. Jedna bankovka má hodnotu 1 000 $.',
           'Play with 3–6 people, including bots. There are 30 properties ranked 1–30 and 30 checks. Each check from $2,000 to $15,000 occurs twice, plus two void checks. Each bill is worth $1,000.',
         )}
       </p>

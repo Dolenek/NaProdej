@@ -21,17 +21,6 @@ test('all estates, language, rules, avatar picker and local preferences', async 
   const p = await person({ screen: 'compact' })
   await p.goto('/')
   await fits(p)
-  const sizes = await p.evaluate(async () => {
-    return Promise.all(
-      Array.from({ length: 30 }, async (_, i) => {
-        const img = new Image()
-        img.src = '/art/' + (i + 1) + '.webp'
-        await img.decode()
-        return [img.naturalWidth, img.naturalHeight]
-      }),
-    )
-  })
-  expect(sizes.every(([w, h]) => w === 480 && h === 480)).toBe(true)
   await p.getByRole('button', { name: 'Switch to English' }).click()
   await expect(p.locator('html')).toHaveAttribute('lang', 'en')
   await p.getByRole('button', { name: 'Mute' }).click()
@@ -39,6 +28,20 @@ test('all estates, language, rules, avatar picker and local preferences', async 
   const rules = p.getByRole('dialog')
   await expect(rules).toContainText('One short')
   const book = rules.locator('article')
+  const cards = book.locator('[data-home] img')
+  await expect(cards).toHaveCount(0)
+  await book.locator('summary').click()
+  await expect(cards).toHaveCount(30)
+  const sizes = await cards.evaluateAll(async (images) =>
+    Promise.all(
+      images.map(async (el) => {
+        const img = el as HTMLImageElement
+        await img.decode()
+        return [img.naturalWidth, img.naturalHeight]
+      }),
+    ),
+  )
+  expect(sizes.every(([w, h]) => w === 480 && h === 480)).toBe(true)
   expect(
     await book.evaluate(
       (el) => el.scrollHeight > el.clientHeight && el.scrollWidth === el.clientWidth,

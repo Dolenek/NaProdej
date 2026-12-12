@@ -637,6 +637,47 @@ dialog::backdrop {
 .rules h3 {
   margin: 22px 0 11px;
 }
+.catalogue {
+  margin: 16px 3px 4px;
+}
+.catalogue summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--navy);
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+.catalogue summary::-webkit-details-marker {
+  display: none;
+}
+.catalogue summary svg {
+  flex-shrink: 0;
+}
+.catalogue summary svg:last-child {
+  margin-left: auto;
+}
+.catalogue[open] summary {
+  background: var(--gold);
+  color: var(--ink);
+}
+.catalogue[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.catalogue-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 14px 9px;
+  padding: 16px 0 6px;
+}
 .rules table {
   width: 100%;
   border-collapse: collapse;
