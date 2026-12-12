@@ -97,6 +97,36 @@ describe('room service', () => {
     expect((await late.next('error')).reason).toBe('notFound')
   })
 
+  it('moves an occupied seat to a new tab without disconnecting the replacement', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    const oldGuest = await client(ticket.code)
+    const { ticket: seat } = await oldGuest.next('welcome')
+    await host.next('joined')
+
+    const guestClosed = once(oldGuest.ws, 'close')
+    const guest = await client(ticket.code, seat.token)
+    expect((await guest.next('welcome')).ticket).toEqual(seat)
+    expect((await oldGuest.next('error')).reason).toBe('duplicate')
+    await guestClosed
+    expect((await host.next('joined')).peer.id).toBe(seat.id)
+    guest.send({ op: 'send', to: 'host', route: 'relay', data: 'still here' })
+    expect((await host.next('receive')).from).toBe(seat.id)
+
+    const hostClosed = once(host.ws, 'close')
+    const newHost = await client(ticket.code, ticket.token)
+    const welcome = await newHost.next('welcome')
+    expect(welcome.ticket).toEqual(ticket)
+    expect(welcome.peers.map((p) => p.id)).toEqual([seat.id])
+    expect((await host.next('error')).reason).toBe('duplicate')
+    await hostClosed
+    expect((await guest.next('joined')).peer.id).toBe('host')
+    newHost.send({ op: 'send', to: seat.id, route: 'relay', data: 'same room' })
+    expect((await guest.next('receive')).data).toBe('same room')
+    const newcomer = await client(ticket.code)
+    expect((await newcomer.next('welcome')).hostRemaining).toBeNull()
+  })
+
   it('lets a host send a burst of simultaneous turns to all five guests', async () => {
     const host = await client()
     const { ticket } = await host.next('welcome')

@@ -1,4 +1,4 @@
-import { create, expect, humanRoom, join, leave, move, start, test } from './people'
+import { advance, create, expect, humanRoom, join, leave, move, start, test } from './people'
 
 test('mixed room switches just one failed WebRTC link to relay', async ({ person }) => {
   const host = await person()
@@ -60,6 +60,58 @@ test('guest and host recover their seats and the very same auction', async ({ pe
   await expect(newcomer.getByRole('alert')).toContainText('Partie už běží')
   await leave(host)
   for (const p of [a, b]) await expect(p.getByRole('alert')).toHaveText(/Hostitel ukončil/)
+})
+
+test('a sealed choice survives both players reconnecting and pays out exactly once', async ({
+  person,
+}) => {
+  const players = await Promise.all([person(), person({ relay: true }), person()])
+  const [host, seller, other] = players
+  await humanRoom(players)
+  await start(players)
+  for (let i = 0; i < 10; i++) {
+    await move(players, 'pass')
+    await move(players, 'pass')
+    await advance(host)
+  }
+  const hand = seller.getByTestId('hand-card')
+  await expect(hand).toHaveCount(10)
+  const chosen = await hand.nth(3).locator('[data-home]').getAttribute('data-home')
+  const checks = await host.locator('[data-check]').allTextContents()
+  await hand.nth(3).click()
+  await seller.getByTestId('sell').click()
+  await expect(host.locator('.seat .lucide-circle-check')).toHaveCount(1)
+
+  const invite = host.url()
+  await host.goto('about:blank')
+  await expect(other.getByRole('status')).toContainText('Čekáme na hostitele')
+  await host.goto(invite)
+  await expect(host.locator('.seat .lucide-circle-check')).toHaveCount(1)
+  await expect(host.locator('.pause')).toHaveCount(0)
+  await seller.reload()
+  await expect(seller.locator('.hand-card[aria-pressed=true] [data-home]')).toHaveAttribute(
+    'data-home',
+    chosen!,
+  )
+  await expect(seller.getByTestId('sell')).toBeDisabled()
+  await expect(seller.getByTestId('hand-card').first()).toBeDisabled()
+  for (const p of [host, other]) {
+    await expect(p.locator('.pause')).toHaveCount(0)
+    await expect(p.locator('.seat .lucide-circle-check')).toHaveCount(1)
+    await expect(p.locator('.card-back')).toHaveCount(0)
+    await expect(p.locator('[data-check]')).toHaveText(checks)
+  }
+  for (const p of [host, other]) {
+    await p.getByTestId('hand-card').first().click()
+    await p.getByTestId('sell').click()
+  }
+  await expect(seller.locator('.trade.own [data-home]')).toHaveAttribute('data-home', chosen!)
+  await expect(host.locator('.trade')).toHaveCount(3)
+  await advance(host)
+  await expect(hand).toHaveCount(9)
+  await expect(seller.locator('.hand [data-home="' + chosen + '"]')).toHaveCount(0)
+  await seller.getByTestId('wallet').click()
+  await expect(seller.locator('.check-list span')).toHaveCount(1)
 })
 
 test('replace an absent guest after one minute and refuse the old ticket', async ({ person }) => {
