@@ -289,7 +289,7 @@ export class Session {
     const { view, status, pending } = this.snapshot
     if (status !== 'online' || !view?.game || pending || paused(view)) return
     const cmd: Command = {
-      id: crypto.randomUUID(),
+      id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
       match: view.match,
       revision: view.revision,
       round: view.game.round,

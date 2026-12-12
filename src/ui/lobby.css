@@ -1,0 +1,216 @@
+.lobby {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 40px;
+  padding: 38px;
+  margin: auto auto max(50px, calc((100svh - 560px) / 2));
+  width: min(92vw, 900px);
+}
+.invite-panel,
+.roster,
+.room-actions,
+.lobby-start {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.invite-panel {
+  gap: 14px;
+  border-right: 2px dashed var(--stitch);
+  padding-right: 36px;
+}
+.invite-panel h2 {
+  font-size: clamp(34px, 4vw, 48px);
+}
+.invite-panel .variant {
+  margin-top: 16px;
+}
+.room-actions {
+  gap: 12px;
+}
+.room-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #fffcf0;
+  border: 2px dashed #7e755e;
+  border-radius: 12px;
+  padding: 6px;
+  color: var(--ink);
+}
+.room-code strong {
+  font: 800 42px/1.2 var(--display);
+  letter-spacing: 0.11em;
+}
+.copy-text {
+  border-radius: 8px;
+  padding: 7px;
+  border: 1px solid var(--ink);
+  background: white;
+}
+.host-info {
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.roster {
+  gap: 14px;
+}
+.roster-heading,
+.roster-heading h3,
+.roster-heading button,
+.lobby-list li,
+.lobby-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.roster-heading {
+  justify-content: space-between;
+}
+.roster-heading h3 {
+  font-size: 27px;
+}
+.roster-heading h3 span {
+  color: var(--muted);
+  font-size: 21px;
+}
+.roster-heading button {
+  font-size: 14px;
+  min-height: 36px;
+}
+.lobby-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.lobby-list li {
+  height: 56px;
+  border-bottom: 1px solid #d5c7ac;
+}
+.lobby-list li:first-child {
+  border-top: 1px solid #d5c7ac;
+}
+.lobby-list .avatar,
+.empty-seat div {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.lobby-player {
+  min-width: 0;
+  flex: 1;
+}
+.lobby-player strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lobby-player svg {
+  flex-shrink: 0;
+}
+.lobby-player span {
+  font-size: 12px;
+  color: var(--navy);
+  font-weight: 800;
+}
+.lobby-list small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b665a;
+}
+.lobby-list small.away {
+  color: #a9351a;
+}
+.lobby-list .icon-btn {
+  width: 36px;
+  margin-left: -4px;
+}
+.empty-seat {
+  color: var(--muted);
+  font-size: 14px;
+}
+.empty-seat div {
+  border-radius: 50%;
+  border: 2px dashed #c3b48e;
+}
+.lobby-start {
+  gap: 10px;
+  text-align: center;
+  margin-top: auto;
+}
+.waiting-start {
+  padding: 15px 0;
+  font-weight: 750;
+}
+@media (max-width: 850px) {
+  .lobby {
+    gap: 21px;
+    padding: 26px;
+  }
+  .invite-panel {
+    padding-right: 20px;
+  }
+  .lobby-list .avatar,
+  .empty-seat div {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 740px) {
+  .lobby {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    width: min(94vw, 460px);
+    padding: 24px;
+    margin: 12px auto 28px;
+  }
+  .invite-panel {
+    border: 0;
+    border-bottom: 2px dashed var(--stitch);
+    padding: 0 0 15px;
+    gap: 10px;
+  }
+  .invite-panel .variant {
+    margin-top: 6px;
+  }
+  .room-actions {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .room-code {
+    gap: 5px;
+    flex: 1;
+  }
+  .room-code strong {
+    font-size: 29px;
+    letter-spacing: 0.055em;
+  }
+  .room-code svg {
+    width: 17px;
+  }
+  .room-actions .btn {
+    flex: 1;
+    font-size: 13px;
+    padding: 6px 7px;
+    min-height: 46px;
+    gap: 5px;
+  }
+  .room-actions .btn svg {
+    width: 20px;
+  }
+  .host-info {
+    font-size: 12px;
+    padding-top: 0;
+  }
+  .lobby-list li {
+    height: 46px;
+  }
+  .lobby-list .empty-seat {
+    display: none;
+  }
+  .lobby-start .btn {
+    min-height: 48px;
+  }
+}

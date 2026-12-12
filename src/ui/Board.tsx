@@ -1,0 +1,699 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  Banknote,
+  Bot,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  Gavel,
+  History,
+  House,
+  LockKeyhole,
+  Minus,
+  Plus,
+  RotateCcw,
+  Trophy,
+  Wallet,
+  WifiOff,
+} from 'lucide-react'
+import { motion } from 'motion/react'
+import { minimumBid, rules } from '../game/engine'
+import type { GameView, Round } from '../game/engine'
+import { GUEST_WAIT, paused } from '../game/table'
+import type { Player, TableView } from '../game/table'
+import { session } from '../net/session'
+import { Dialog } from './Common'
+import { Avatar, Cheque, PropertyCard } from './Illustrations'
+import { useText } from './language'
+import { chime } from './sound'
+import './board.css'
+
+interface BoardProps {
+  view: TableView
+  game: GameView
+  pending: boolean
+}
+
+export function PhaseTitle({ game, count }: { game: GameView; count: number }) {
+  const { t } = useText()
+  const buying = game.phase === 'buy'
+  const total = rules(count, game.mode).rounds
+  if (game.phase === 'finished') return <h2 className="phase-title">{t('Výsledky', 'Results')}</h2>
+  return (
+    <div className="phase-title">
+      {buying ? <Gavel /> : <Banknote />}
+      <strong>{buying ? t('Dražba', 'Auction') : t('Prodej', 'Sale')}</strong>
+      <span>
+        {t('Kolo', 'Round')} {game.round}
+        {buying || game.mode === 'classic' ? ' / ' + total : ''}
+      </span>
+    </div>
+  )
+}
+
+export function Board(props: BoardProps) {
+  const { view, game, pending } = props
+  const { players, seat } = view
+  const { t, money } = useText()
+  const [dialog, open] = useState<'history' | 'wallet' | null>(null)
+  const { round, phase, between, self, market } = game
+  const buying = phase === 'buy'
+  const canAct =
+    !between && (buying ? game.turn === seat : self.chosen === null && self.hand.length > 0)
+  const gSeat = game.players[seat]
+  const waiting = paused(view) && phase !== 'finished'
+  const last = game.history.at(-1)
+  const complete = phase === 'finished'
+  const reveal = between ? last : undefined
+  const auctionKey = phase + '-' + round
+  const sound = complete ? 'finish' : between ? 'deal' : canAct ? 'turn' : 'card'
+  const lastSound = useRef('')
+  useEffect(() => {
+    const key = auctionKey + sound
+    if (lastSound.current !== key && !waiting) chime(sound)
+    lastSound.current = key
+  }, [auctionKey, sound, waiting])
+  const activeName = players[game.turn]?.name
+  const remaining = self.cash - (gSeat.award === null ? gSeat.bid : 0)
+  return (
+    <main
+      className="board"
+      data-testid="board"
+      data-phase={phase}
+      data-round={round}
+      data-seat={seat}
+    >
+      {complete ? (
+        <Results {...props} />
+      ) : (
+        <>
+          <section className={'seats seats-' + players.length} aria-label={t('Hráči', 'Players')}>
+            {players.map((p, i) => (
+              <Seat key={p.id} me={seat === i} player={p} index={i} game={game} />
+            ))}
+          </section>
+
+          <section className="table-center">
+            <div className="table-caption">
+              <h2 aria-live="polite">
+                {reveal
+                  ? reveal.automatic
+                    ? t('Poslední prodejce', 'Last seller')
+                    : buying
+                      ? t('Vydraženo!', 'Sold!')
+                      : t('Výsledek prodeje', 'Sale results')
+                  : buying
+                    ? canAct
+                      ? t('Jsi na tahu', 'Your turn')
+                      : t('Na tahu je ', 'Up next · ') + activeName
+                    : canAct
+                      ? t('Vyber dům k prodeji', 'Choose a property')
+                      : t('Čekáme na ostatní', 'Waiting for sellers')}
+              </h2>
+              {!between && (
+                <p>
+                  {buying
+                    ? minimumBid(game.players) === 1
+                      ? canAct
+                        ? t('Otevři dražbu nebo odstup.', 'Open the auction or pass.')
+                        : t('Zatím bez nabídky.', 'No bids yet.')
+                      : t('Nejvyšší nabídka ', 'Highest bid ') + money(minimumBid(game.players) - 1)
+                    : self.chosen !== null
+                      ? t('Tvá volba je zamčená.', 'Your selection is locked.')
+                      : self.hand.length
+                        ? t(
+                            'Nejvyšší dům získá nejvyšší šek.',
+                            'The highest property wins the biggest check.',
+                          )
+                        : t('Všechny tvé domy jsou prodané.', 'You have sold all your properties.')}
+                </p>
+              )}
+              {reveal?.automatic && (
+                <p>
+                  {t(
+                    'Poslední hráč bere všechny zbývající šeky.',
+                    'The last seller takes all remaining checks.',
+                  )}
+                </p>
+              )}
+            </div>
+            {reveal ? (
+              <Reveal round={reveal} players={players} seat={seat} />
+            ) : (
+              <div
+                key={auctionKey}
+                className={'market ' + (buying ? 'homes' : 'checks') + ' count-' + market.length}
+                data-testid="market"
+              >
+                {market.map((value, i) => (
+                  <motion.div
+                    key={buying ? value : i}
+                    layout="position"
+                    initial={{ opacity: 0, y: -16, rotate: buying ? -3 : 0 }}
+                    animate={{ opacity: 1, y: 0, rotate: 0 }}
+                    transition={{ duration: 0.22, delay: 0.045 * i }}
+                  >
+                    {buying ? <PropertyCard value={value} /> : <Cheque value={value} />}
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="dock">
+            <div className="pocket">
+              <button
+                onClick={() => open('wallet')}
+                aria-label={t('Moje karty a peníze', 'My cards and money')}
+                data-testid="wallet"
+              >
+                <Wallet />
+                <b>{money(remaining)}</b>
+                <span className="pocket-homes">
+                  <House />
+                  {self.hand.length}
+                </span>
+                <ChevronRight className="caret" />
+              </button>
+              <button
+                onClick={() => open('history')}
+                aria-label={t('Historie kol', 'Round history')}
+                className="ledger"
+              >
+                <History />
+                <span>{t('Historie', 'History')}</span>
+              </button>
+            </div>
+            {between ? (
+              <div className="paper recap-action">
+                <div className="progress-track">
+                  <motion.div
+                    initial={{ scaleX: 1 }}
+                    animate={{ scaleX: 0 }}
+                    transition={{ duration: buying ? 3.2 : 4.3, ease: 'linear' }}
+                  />
+                </div>
+                {seat === 0 ? (
+                  <button className="btn navy" data-testid="advance" onClick={() => session.next()}>
+                    {buying && round === rules(players.length, game.mode).rounds
+                      ? t('Přejít k prodeji', 'Start selling')
+                      : !buying && game.checksRemaining === 0
+                        ? t('Výsledky', 'Results')
+                        : t('Pokračovat', 'Continue')}
+                    <ArrowRight />
+                  </button>
+                ) : (
+                  <p>{t('Za chvíli pokračujeme…', 'Next round starting shortly…')}</p>
+                )}
+              </div>
+            ) : buying ? (
+              <Auction {...props} key={auctionKey + '-' + game.turn} canAct={canAct} />
+            ) : (
+              <Sale game={game} key={auctionKey} pending={pending} />
+            )}
+          </div>
+        </>
+      )}
+      {complete && (
+        <button className="plain-text result-history" onClick={() => open('history')}>
+          {t('Historie všech kol', 'All rounds')}
+        </button>
+      )}
+      {dialog && (
+        <Dialog
+          title={
+            dialog === 'history'
+              ? t('Historie kol', 'Round history')
+              : t('Moje karty a peníze', 'My cards and money')
+          }
+          close={() => open(null)}
+        >
+          {dialog === 'history' ? (
+            <HistoryList view={view} game={game} />
+          ) : (
+            <WalletView game={game} available={remaining} />
+          )}
+        </Dialog>
+      )}
+      {waiting && <Pause view={view} />}
+    </main>
+  )
+}
+
+function Seat({
+  player,
+  index,
+  me,
+  game,
+}: {
+  player: Player
+  index: number
+  me: boolean
+  game: GameView
+}) {
+  const { t, money } = useText()
+  const p = game.players[index]
+  const buying = game.phase === 'buy'
+  const active = buying && game.turn === index && !game.between
+  const offline = player.offlineSince !== null
+  return (
+    <div
+      className={
+        'seat' + (active ? ' active' : '') + (me ? ' me' : '') + (offline ? ' offline' : '')
+      }
+    >
+      <Avatar index={player.avatar} bot={player.bot} />
+      <div className="seat-data">
+        <span className="seat-name" title={player.name}>
+          <strong>{player.name}</strong>
+          {me && <small>{t('ty', 'you')}</small>}
+        </span>
+        <span className="seat-status">
+          {offline ? (
+            <>
+              <WifiOff />
+              Offline
+            </>
+          ) : buying ? (
+            p.award === null ? (
+              p.bid ? (
+                <>{money(p.bid)}</>
+              ) : active ? (
+                t('Na tahu', 'Bidding')
+              ) : (
+                t('Čeká', 'Waiting')
+              )
+            ) : p.award === 0 ? (
+              t('Bez domu', 'No house')
+            ) : (
+              <>
+                <House /> {p.award}
+              </>
+            )
+          ) : p.count === 0 ? (
+            t('Prodáno', 'Sold out')
+          ) : p.ready ? (
+            <>
+              <CircleCheck />
+              {t('Připraveno', 'Ready')}
+            </>
+          ) : (
+            <>
+              <House />
+              {p.count}
+            </>
+          )}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean }) {
+  const { t, money } = useText()
+  const minimum = minimumBid(game.players)
+  const mine = game.players[view.seat]
+  const [offer, setOffer] = useState(minimum)
+  const max = game.self.cash
+  const cannotRaise = max < minimum
+  const getsNothing = game.mode === 'shortage' && game.market.length === view.players.length - 1
+  const returned = getsNothing ? mine.bid : Math.floor(mine.bid / 2)
+  const cost = mine.bid - returned
+  if (!canAct)
+    return (
+      <div className="paper waiting-action">
+        {mine.award !== null ? (
+          <>
+            <CircleCheck />
+            <div>
+              <strong>
+                {mine.award
+                  ? t('Máš dům č. ', 'You got property ') + mine.award
+                  : t('Tentokrát bez domu', 'No property this time')}
+              </strong>
+              <p>{t('Počkej na konec dražby.', 'Wait for the auction to end.')}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <Gavel />
+            <div>
+              <strong>
+                {t('Tvoje nabídka', 'Your bid')} · {money(mine.bid)}
+              </strong>
+              <p>
+                {t('Na tahu je ', 'Waiting for ')}
+                {view.players[game.turn].name}
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+    )
+  return (
+    <section className="paper bid-panel" data-testid="auction">
+      <div className="bid-controls">
+        <div className="stepper">
+          <button
+            className="icon-btn"
+            aria-label={t('Snížit nabídku', 'Lower bid')}
+            disabled={pending || offer <= minimum}
+            onClick={() => setOffer(offer - 1)}
+          >
+            <Minus />
+          </button>
+          <div>
+            <small>{t('Nabídka', 'Bid')}</small>
+            <output>{cannotRaise ? '—' : money(offer)}</output>
+          </div>
+          <button
+            className="icon-btn"
+            aria-label={t('Zvýšit nabídku', 'Raise bid')}
+            disabled={pending || offer >= max}
+            onClick={() => setOffer(offer + 1)}
+          >
+            <Plus />
+          </button>
+        </div>
+        <button
+          className="btn primary"
+          data-testid="bid"
+          disabled={cannotRaise || pending}
+          onClick={() => session.act({ kind: 'bid', amount: offer })}
+        >
+          <Gavel />
+          {t('Přihodit', 'Bid')}
+        </button>
+        <button
+          className="btn secondary"
+          data-testid="pass"
+          disabled={pending}
+          onClick={() => session.act({ kind: 'pass' })}
+        >
+          {t('Odstoupit', 'Pass')}
+        </button>
+      </div>
+      <div className="bid-info">
+        <span>
+          {cannotRaise
+            ? t('Na vyšší nabídku nemáš dost peněz.', 'You can’t afford a higher bid.')
+            : t('Přidáš ', 'Add ') +
+              money(offer - mine.bid) +
+              t(' · zbude ', ' · left ') +
+              money(max - offer)}
+        </span>
+        <span>
+          {t('Odstoupení', 'Passing')} ·{' '}
+          {getsNothing ? t('bez domu', 'no property') : t('dům č. ', 'property ') + game.market[0]}
+          {mine.bid > 0
+            ? ' · ' +
+              t('zaplatíš ', 'cost ') +
+              money(cost) +
+              t(', zpět ', ', refund ') +
+              money(returned)
+            : t(' zdarma', ' for free')}
+        </span>
+      </div>
+    </section>
+  )
+}
+
+function Sale({ game, pending }: { game: GameView; pending: boolean }) {
+  const { t } = useText()
+  const { hand, chosen } = game.self
+  const [selected, select] = useState<number | null>(null)
+  const active = chosen ?? selected
+  if (!hand.length)
+    return (
+      <div className="paper waiting-action">
+        <Check />
+        {t(
+          'Tvé domy jsou prodané. Ostatní ještě hrají.',
+          'You’ve sold out. Others are still playing.',
+        )}
+      </div>
+    )
+  return (
+    <section className="sale-panel" data-testid="sale">
+      <div className={'hand count-' + hand.length}>
+        {hand.map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="hand-card"
+            aria-pressed={active === value}
+            disabled={chosen !== null || pending}
+            data-testid="hand-card"
+            onClick={() => select(value)}
+          >
+            <PropertyCard value={value} />
+            {active === value && (
+              <span className="chosen-mark">{chosen ? <LockKeyhole /> : <Check />}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      <button
+        className="btn primary"
+        disabled={!selected || chosen !== null || pending}
+        data-testid="sell"
+        onClick={() => selected && session.act({ kind: 'sell', home: selected })}
+      >
+        {chosen !== null ? (
+          <>
+            <LockKeyhole />
+            {t('Potvrzeno', 'Locked in')} · {chosen}
+          </>
+        ) : (
+          <>
+            <Check />
+            {active
+              ? t('Prodat dům č. ', 'Sell property ') + active
+              : t('Potvrdit prodej', 'Confirm sale')}
+          </>
+        )}
+      </button>
+    </section>
+  )
+}
+
+function Reveal({ round, players, seat }: { round: Round; players: Player[]; seat: number }) {
+  const { t, money } = useText()
+  return (
+    <div className={'market reveal count-' + round.trades.length} data-testid="reveal">
+      {[...round.trades].reverse().map(({ seat: i, home, amount }, j) => (
+        <motion.div
+          key={i + '-' + home}
+          className={'trade' + (seat === i ? ' own' : '')}
+          initial={{ rotateY: 80, opacity: 0 }}
+          animate={{ rotateY: 0, opacity: 1 }}
+          transition={{ delay: j * 0.06, duration: 0.3 }}
+        >
+          <div className="sold-name">{seat === i ? t('Ty', 'You') : players[i].name}</div>
+          {home ? (
+            <PropertyCard value={home} />
+          ) : (
+            <div className="no-home">{t('Bez domu', 'No property')}</div>
+          )}
+          <strong className="trade-amount">
+            {amount === 0 ? '' : round.phase === 'sell' ? '+' : '−'}
+            {money(amount)}
+          </strong>
+        </motion.div>
+      ))}
+    </div>
+  )
+}
+
+function WalletView({ game, available }: { game: GameView; available: number }) {
+  const { t, money } = useText()
+  const { hand, checks, cash } = game.self
+  return (
+    <div className="wallet-view">
+      <h3>
+        {t('Volné peníze', 'Available cash')} · {money(available)}
+      </h3>
+      {cash > available && (
+        <p>
+          {t('V dražbě', 'Committed')} · {money(cash - available)}
+        </p>
+      )}
+      <h3>
+        {t('Nemovitosti', 'Properties')} · {hand.length}
+      </h3>
+      <div className="collection">
+        {hand.map((n) => (
+          <PropertyCard key={n} value={n} />
+        ))}
+      </div>
+      {checks.length > 0 && (
+        <>
+          <h3>
+            {t('Šeky', 'Checks')} · {money(checks.reduce((sum, c) => sum + c, 0))}
+          </h3>
+          <div className="check-list">
+            {checks.map((value, i) => (
+              <span key={i}>{money(value)}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function HistoryList({ view, game }: { view: TableView; game: GameView }) {
+  const { t, money } = useText()
+  return (
+    <div className="history-list">
+      {game.history.length === 0 && (
+        <p>
+          {t(
+            'Po první dražbě tady najdeš výsledky.',
+            'Your first auction result will appear here.',
+          )}
+        </p>
+      )}
+      {[...game.history].reverse().map((r) => (
+        <section key={r.phase + r.round}>
+          <h3>
+            {r.phase === 'buy' ? t('Dražba', 'Auction') : t('Prodej', 'Sale')} · {r.round}
+          </h3>
+          {r.trades.map((item) => (
+            <div key={item.seat + '-' + item.home}>
+              <strong>{view.players[item.seat].name}</strong>
+              <span>
+                <House size={16} /> {item.home || '—'}
+              </span>
+              <b>{money(item.amount)}</b>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function Results({ view, game }: BoardProps) {
+  const { t, money } = useText()
+  const winners = game.standings!.filter((p) => p.rank === 1)
+  const solo = view.code === 'solo'
+  return (
+    <section className="results paper" data-testid="results">
+      <Trophy size={52} fill="var(--gold)" />
+      <h2>
+        {winners.length > 1
+          ? t('Společné vítězství', 'Shared victory')
+          : winners[0].seat === view.seat
+            ? t('Vyhráváš!', 'You win!')
+            : t('Vítězí ', 'Winner · ') + view.players[winners[0].seat].name}
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th>{t('Hráč', 'Player')}</th>
+            <th>{t('Hotovost', 'Bills')}</th>
+            <th>{t('Šeky', 'Checks')}</th>
+            <th>{t('Celkem', 'Total')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {game.standings!.map(({ seat, rank, total, cash, checks }) => (
+            <tr key={seat} className={rank === 1 ? 'winner' : ''} data-testid="score">
+              <th>
+                <div>
+                  <b>{rank}.</b>
+                  <Avatar index={view.players[seat].avatar} bot={view.players[seat].bot} />
+                  <span>{view.players[seat].name}</span>
+                </div>
+              </th>
+              <td>{money(cash)}</td>
+              <td>{money(checks)}</td>
+              <td>
+                <strong>{money(total)}</strong>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="help">
+        {t('Při shodě rozhoduje vyšší hotovost.', 'Unspent bills break ties.')}
+      </p>
+      <div className="result-actions">
+        {view.seat === 0 ? (
+          <>
+            <button
+              className="btn primary"
+              data-testid="rematch"
+              onClick={() => session.lobby(true)}
+            >
+              <RotateCcw />
+              {t('Odveta', 'Rematch')}
+            </button>
+            <button
+              className="btn secondary"
+              onClick={() => (solo ? session.leave() : session.lobby())}
+            >
+              {solo ? t('Hlavní menu', 'Main menu') : t('Zpět do místnosti', 'Back to room')}
+            </button>
+          </>
+        ) : (
+          <>
+            <p>{t('Odvetu může spustit hostitel.', 'The host can start a rematch.')}</p>
+            <button className="btn secondary" onClick={() => session.leave()}>
+              {t('Odejít', 'Leave')}
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Pause({ view }: { view: TableView }) {
+  const { t } = useText()
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(interval)
+  }, [])
+  return (
+    <div className="pause">
+      <div className="paper loading">
+        <WifiOff size={36} />
+        <h2>{t('Hra je pozastavená', 'Game paused')}</h2>
+        {view.players
+          .filter((p) => p.offlineSince !== null)
+          .map((p) => {
+            const remaining = Math.max(0, Math.ceil((p.offlineSince! + GUEST_WAIT - now) / 1000))
+            return (
+              <div key={p.id}>
+                <p>
+                  {t('Čekáme na hráče ', 'Waiting for ')}
+                  <b>{p.name}</b>
+                </p>
+                {view.seat === 0 &&
+                  (remaining ? (
+                    <p className="help">
+                      {t('Možnost záskoku za ', 'Bot available in ')}
+                      {remaining} s
+                    </p>
+                  ) : (
+                    <button className="btn navy" onClick={() => session.remove(p.id)}>
+                      <Bot />
+                      {t('Nahradit do konce hry', 'Replace until game ends')}
+                    </button>
+                  ))}
+              </div>
+            )
+          })}
+        {view.seat === 0 && (
+          <button className="plain-text" onClick={() => session.lobby()}>
+            {t('Ukončit partii a vrátit se do místnosti', 'End game and return to room')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
