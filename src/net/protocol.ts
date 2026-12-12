@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { TableView } from '../game/table.ts'
+import type { TurnUpdate } from './updates.ts'
 
 export const VERSION = 1
 export const protocolPath = '/socket'
@@ -83,5 +84,6 @@ export const command = z.object({
 export type GameMessage =
   | { type: 'play'; command: z.infer<typeof command> }
   | { type: 'state'; view: TableView }
+  | TurnUpdate
   | { type: 'ack'; id: string; ok: boolean }
   | { type: 'sync' }

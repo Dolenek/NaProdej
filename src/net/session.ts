@@ -29,6 +29,7 @@ import {
   writeSave,
 } from './save'
 import { Transport } from './transport'
+import { applyTurn, turnUpdate } from './updates'
 import type { Route } from './transport'
 
 type Status = 'home' | 'connecting' | 'online' | 'retry' | 'waiting'
@@ -219,9 +220,10 @@ export class Session {
     this.publish()
   }
 
-  private sendView(id: string) {
-    if (this.table?.players.some((p) => p.id === id))
-      this.network?.send(id, { type: 'state', view: project(this.table, id) })
+  private sendView(id: string, change: 'full' | 'turn' = 'full') {
+    if (!this.table?.players.some((p) => p.id === id)) return
+    const view = project(this.table, id)
+    this.network?.send(id, change === 'turn' ? turnUpdate(view) : { type: 'state', view })
   }
 
   private receive(id: string, message: GameMessage) {
@@ -235,12 +237,23 @@ export class Session {
       const ok = duplicate || submit(this.table, id, action)
       if (ok && !duplicate) {
         this.acked.set(id, action.id)
-        this.publish()
+        this.publish('turn')
       } else this.sendView(id)
       this.network?.send(id, { type: 'ack', id: action.id, ok })
     } else if (id === HOST) {
-      if (message.type === 'state' && message.view?.code === this.ticket?.code) {
-        if (this.snapshot.view && message.view.revision < this.snapshot.view.revision) return
+      const current = this.snapshot.view
+      if (message.type === 'turn') {
+        if (current && message.revision <= current.revision) return
+        const view = applyTurn(current, message)
+        if (view) this.update({ view })
+        else this.network?.send(HOST, { type: 'sync' })
+      } else if (message.type === 'state' && message.view?.code === this.ticket?.code) {
+        if (
+          this.snapshot.status === 'online' &&
+          current &&
+          message.view.revision < current.revision
+        )
+          return
         this.update({ view: message.view, status: 'online', deadline: undefined })
       } else if (message.type === 'ack' && message.id === this.pending) {
         this.clearPending()
@@ -261,7 +274,7 @@ export class Session {
     )
   }
 
-  private publish() {
+  private publish(change: 'full' | 'turn' = 'full') {
     const t = this.table
     if (!t) return
     t.revision++
@@ -273,7 +286,7 @@ export class Session {
       this.network.lock(this.lastLock)
     }
     for (const p of t.players) {
-      if (!p.bot && p.id !== HOST && p.offlineSince === null) this.sendView(p.id)
+      if (!p.bot && p.id !== HOST && p.offlineSince === null) this.sendView(p.id, change)
     }
     this.update({ view: project(t, HOST) })
     this.schedule()
@@ -304,7 +317,7 @@ export class Session {
       () => {
         const view = project(t, t.players[seat].id)
         const action = chooseMove(view.game!, seat)
-        if (action && play(g, seat, action)) this.publish()
+        if (action && play(g, seat, action)) this.publish('turn')
       },
       g.phase === 'buy' ? 750 : 450,
     )
@@ -327,7 +340,7 @@ export class Session {
       move,
     }
     if (this.table) {
-      if (submit(this.table, HOST, cmd)) this.publish()
+      if (submit(this.table, HOST, cmd)) this.publish('turn')
     } else if (this.network?.send(HOST, { type: 'play', command: cmd })) {
       this.pending = cmd.id
       this.update({ pending: true })
@@ -343,7 +356,7 @@ export class Session {
     const t = this.table
     if (t?.game && !paused(t) && advance(t.game)) {
       t.revealAt = null
-      this.publish()
+      this.publish('turn')
     }
   }
 

@@ -24,6 +24,7 @@ const games = [
   { size: 4, mode: 'classic', route: 'mixed', rounds: 7, cards: 28 },
   { size: 5, mode: 'shortage', route: 'mixed', rounds: 7, cards: 28 },
   { size: 6, mode: 'shortage', route: 'direct', rounds: 6, cards: 30 },
+  { size: 6, mode: 'classic', route: 'relay', rounds: 5, cards: 30 },
 ] as const
 
 for (const { size, mode, route, rounds, cards } of games) {
