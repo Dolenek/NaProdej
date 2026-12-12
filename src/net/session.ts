@@ -1,0 +1,373 @@
+import { chooseMove } from '../game/bot'
+import { advance, play } from '../game/engine'
+import type { Mode, Move } from '../game/engine'
+import {
+  addBot,
+  backToLobby,
+  createTable,
+  disconnect,
+  join,
+  makePlayer,
+  paused,
+  project,
+  removeOrReplace,
+  start,
+  submit,
+} from '../game/table'
+import type { Command, Table, TableView } from '../game/table'
+import { HOST, HOST_WAIT } from './constants'
+import { command, identity } from './protocol'
+import type { Failure, GameMessage, PeerInfo, Profile, Ticket } from './protocol'
+import { loadSave, locationCode, openAt, preference, remember, writeSave } from './save'
+import { Transport } from './transport'
+import type { Route } from './transport'
+
+type Status = 'home' | 'connecting' | 'online' | 'retry' | 'waiting'
+interface Snapshot {
+  status: Status
+  view: TableView | null
+  routes: Record<string, Route>
+  pending: boolean
+  error?: Failure | 'stale' | 'timeout'
+  deadline?: number
+  inviteCode?: string
+}
+
+const fresh = (): Snapshot => ({ view: null, status: 'home', routes: {}, pending: false })
+const solo = 'solo'
+export const defaultProfile = (): Profile => ({
+  name: preference('name'),
+  avatar: Number(preference('avatar', '0')) || 0,
+})
+
+export class Session {
+  private snapshot: Snapshot = fresh()
+  private subs = new Set<() => void>()
+  private table?: Table
+  private profile = defaultProfile()
+  private ticket?: Ticket
+  private network?: Transport
+  private timer?: number
+  private pending?: string
+  private ackTimer?: number
+  private initialized = false
+  private acked = new Map<string, string>()
+  private lastLock?: boolean
+  private generation = 0
+
+  subscribe = (cb: () => void) => {
+    this.subs.add(cb)
+    return () => {
+      this.subs.delete(cb)
+    }
+  }
+  read = () => this.snapshot
+
+  private update(patch: Partial<Snapshot>) {
+    this.snapshot = { ...this.snapshot, ...patch }
+    this.subs.forEach((cb) => cb())
+  }
+
+  async init() {
+    if (this.initialized) return
+    this.initialized = true
+    const code = locationCode()
+    if (!code) return
+    this.update({ status: 'connecting' })
+    const generation = this.generation
+    const save = await loadSave(code).catch(() => undefined)
+    if (this.generation !== generation) return
+    if (!save || (save.ticket?.code && save.ticket.code !== code)) {
+      this.update({ status: 'home', inviteCode: code === solo ? undefined : code })
+      return
+    }
+    this.table = save.table
+    this.profile = save.profile
+    this.ticket = save.ticket
+    if (code === solo && this.table) {
+      this.update({ status: 'online' })
+      this.publish()
+    } else if (save.ticket) {
+      this.connect(code)
+    } else this.fail('expired')
+  }
+
+  enter(
+    profile: Profile,
+    action: 'create' | 'join' | 'solo',
+    code?: string,
+    mode: Mode = 'classic',
+    total = 3,
+  ) {
+    if (this.snapshot.status !== 'home') return
+    const valid = identity.safeParse(profile)
+    if (!valid.success || (action === 'join' && !/^\d{6}$/.test(code ?? ''))) {
+      this.update({ error: 'invalid' })
+      return
+    }
+    this.profile = valid.data
+    remember('name', this.profile.name)
+    remember('avatar', String(this.profile.avatar))
+    this.update({ ...fresh(), error: undefined, inviteCode: undefined })
+    if (action === 'solo') {
+      this.table = createTable(solo, this.profile.name, this.profile.avatar, mode)
+      for (let i = 1; i < Math.min(6, Math.max(3, total)); i++) addBot(this.table)
+      start(this.table)
+      this.update({ status: 'online' })
+      openAt(solo)
+      this.publish()
+    } else {
+      this.update({ status: 'connecting' })
+      this.connect(action === 'join' ? code : undefined)
+    }
+  }
+
+  private connect(code?: string) {
+    this.network = new Transport(
+      this.profile,
+      {
+        welcome: (ticket, remaining) => {
+          this.ticket = ticket
+          this.lastLock = undefined
+          openAt(ticket.code)
+          if (ticket.id === HOST) {
+            this.table ??= createTable(ticket.code, this.profile.name, this.profile.avatar)
+            for (const player of this.table.players) {
+              if (player.id !== HOST) disconnect(this.table, player.id)
+            }
+            this.update({ status: 'online', deadline: undefined, routes: {} })
+            this.publish()
+          } else {
+            this.save()
+            this.update({
+              status: remaining === null ? 'connecting' : 'waiting',
+              deadline: remaining === null ? undefined : Date.now() + remaining,
+            })
+          }
+        },
+        ready: (peer, route) => this.ready(peer, route),
+        lost: (id, permanent) => {
+          const routes = { ...this.snapshot.routes }
+          delete routes[id]
+          this.clearPending()
+          this.update({ routes })
+          if (this.table) {
+            if (permanent && !this.table.game) removeOrReplace(this.table, id)
+            else disconnect(this.table, id)
+            this.publish()
+          } else this.update({ status: 'waiting', deadline: Date.now() + HOST_WAIT })
+        },
+        interrupted: () => {
+          clearTimeout(this.timer)
+          this.clearPending()
+          this.update({ status: 'retry', routes: {} })
+        },
+        message: (peer, message) => this.receive(peer, message),
+        failed: (reason) => this.fail(reason),
+      },
+      code,
+      this.ticket,
+    )
+    this.network.connect()
+  }
+
+  private ready(peer: PeerInfo, route: Route) {
+    this.update({ routes: { ...this.snapshot.routes, [peer.id]: route } })
+    if (!this.table) return
+    const t = this.table
+    const current = t.players.find((p) => p.id === peer.id)
+    if (current && current.offlineSince === null) {
+      this.sendView(peer.id)
+      return
+    }
+    const used = t.players.some((p) => p.avatar === peer.avatar)
+    const free = [0, 1, 2, 3, 4, 5].find((a) => t.players.every((p) => p.avatar !== a))
+    if (!join(t, makePlayer(peer.id, peer.name, used && free !== undefined ? free : peer.avatar))) {
+      this.network?.remove(peer.id, t.game ? 'started' : 'full')
+      return
+    }
+    this.publish()
+  }
+
+  private sendView(id: string) {
+    if (this.table?.players.some((p) => p.id === id))
+      this.network?.send(id, { type: 'state', view: project(this.table, id) })
+  }
+
+  private receive(id: string, message: GameMessage) {
+    if (this.table) {
+      if (message.type === 'sync') this.sendView(id)
+      if (message.type !== 'play') return
+      const parsed = command.safeParse(message.command)
+      if (!parsed.success) return
+      const action = parsed.data
+      const duplicate = this.acked.get(id) === action.id
+      const ok = duplicate || submit(this.table, id, action)
+      if (ok && !duplicate) {
+        this.acked.set(id, action.id)
+        this.publish()
+      } else this.sendView(id)
+      this.network?.send(id, { type: 'ack', id: action.id, ok })
+    } else if (id === HOST) {
+      if (message.type === 'state' && message.view?.code === this.ticket?.code) {
+        if (this.snapshot.view && message.view.revision < this.snapshot.view.revision) return
+        this.update({ view: message.view, status: 'online', deadline: undefined })
+      } else if (message.type === 'ack' && message.id === this.pending) {
+        this.clearPending()
+        if (!message.ok) this.update({ error: 'stale' })
+      }
+    }
+  }
+
+  private save() {
+    const code = this.ticket?.code ?? this.table?.code
+    if (!code) return
+    const generation = this.generation
+    void writeSave(code, { table: this.table, ticket: this.ticket, profile: this.profile }).catch(
+      () => {
+        if (generation === this.generation) this.update({ error: 'storage' })
+      },
+    )
+  }
+
+  private publish() {
+    const t = this.table
+    if (!t) return
+    t.revision++
+    if (!t.game?.between) t.revealAt = null
+    else if (!t.revealAt) t.revealAt = Date.now() + (t.game.phase === 'buy' ? 3200 : 4300)
+    this.save()
+    if (this.network && this.lastLock !== !!t.game) {
+      this.lastLock = !!t.game
+      this.network.lock(this.lastLock)
+    }
+    for (const p of t.players) {
+      if (!p.bot && p.id !== HOST && p.offlineSince === null) this.sendView(p.id)
+    }
+    this.update({ view: project(t, HOST) })
+    this.schedule()
+  }
+
+  private schedule() {
+    clearTimeout(this.timer)
+    const t = this.table
+    const g = t?.game
+    if (!t || !g || paused(t) || g.phase === 'finished' || this.snapshot.status !== 'online') return
+    if (g.between) {
+      this.timer = window.setTimeout(
+        () => this.next(),
+        Math.max(300, (t.revealAt ?? 0) - Date.now()),
+      )
+      return
+    }
+    // Render bot turns separately so each action is visible to the table.
+    const seat = t.players.findIndex(
+      (p, i) =>
+        p.bot &&
+        (g.phase === 'buy'
+          ? g.turn === i
+          : g.players[i].hand.length > 0 && g.players[i].chosen === null),
+    )
+    if (seat < 0) return
+    this.timer = window.setTimeout(
+      () => {
+        const view = project(t, t.players[seat].id)
+        const action = chooseMove(view.game!, seat)
+        if (action && play(g, seat, action)) this.publish()
+      },
+      g.phase === 'buy' ? 750 : 450,
+    )
+  }
+
+  private clearPending() {
+    this.pending = undefined
+    clearTimeout(this.ackTimer)
+    if (this.snapshot.pending) this.update({ pending: false })
+  }
+
+  act(move: Move) {
+    const { view, status, pending } = this.snapshot
+    if (status !== 'online' || !view?.game || pending || paused(view)) return
+    const cmd: Command = {
+      id: crypto.randomUUID(),
+      match: view.match,
+      revision: view.revision,
+      round: view.game.round,
+      move,
+    }
+    if (this.table) {
+      if (submit(this.table, HOST, cmd)) this.publish()
+    } else if (this.network?.send(HOST, { type: 'play', command: cmd })) {
+      this.pending = cmd.id
+      this.update({ pending: true })
+      this.ackTimer = window.setTimeout(() => {
+        this.clearPending()
+        this.network?.send(HOST, { type: 'sync' })
+        this.update({ error: 'timeout' })
+      }, 6500)
+    }
+  }
+
+  next() {
+    const t = this.table
+    if (t?.game && !paused(t) && advance(t.game)) {
+      t.revealAt = null
+      this.publish()
+    }
+  }
+
+  setMode(mode: Mode) {
+    if (!this.table || this.table.game) return
+    this.table.mode = mode
+    this.publish()
+  }
+  bot() {
+    if (this.table && addBot(this.table)) this.publish()
+  }
+  remove(id: string) {
+    if (this.table && removeOrReplace(this.table, id)) {
+      this.network?.remove(id)
+      const routes = { ...this.snapshot.routes }
+      delete routes[id]
+      this.update({ routes })
+      this.acked.delete(id)
+      this.publish()
+    }
+  }
+  start() {
+    if (this.table && start(this.table)) this.publish()
+  }
+  lobby(restart = false) {
+    if (!this.table) return
+    backToLobby(this.table)
+    if (restart) start(this.table)
+    this.publish()
+  }
+  dismiss() {
+    this.update({ error: undefined, inviteCode: undefined })
+  }
+  private fail(reason: Failure) {
+    this.close(false, reason)
+  }
+  leave() {
+    this.close(true)
+  }
+  private close(leave: boolean, error?: Failure) {
+    this.generation++
+    this.clearPending()
+    clearTimeout(this.timer)
+    this.network?.stop(leave)
+    const code = this.table?.code ?? this.ticket?.code
+    if (code && error !== 'duplicate' && error !== 'unavailable')
+      void writeSave(code).catch(() => {})
+    this.network = undefined
+    this.table = undefined
+    this.ticket = undefined
+    this.lastLock = undefined
+    this.acked.clear()
+    openAt('')
+    this.update({ ...fresh(), error, deadline: undefined, inviteCode: undefined })
+  }
+}
+
+export const session = new Session()
