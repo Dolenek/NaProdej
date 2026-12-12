@@ -1,0 +1,126 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WebSocket } from 'ws'
+import { attachRooms } from '../server/rooms'
+import { VERSION } from '../src/net/protocol'
+import type { Notification, Packet } from '../src/net/protocol'
+
+let origin: string
+let http: ReturnType<typeof createServer>
+const sockets = new Set<WebSocket>()
+beforeEach(async () => {
+  http = createServer()
+  attachRooms(http, { hostWait: 450, stun: [] })
+  http.listen(0, '127.0.0.1')
+  await once(http, 'listening')
+  const addr = http.address()
+  if (!addr || typeof addr === 'string') throw new Error('test server')
+  origin = 'http://127.0.0.1:' + addr.port
+})
+afterEach(async () => {
+  for (const ws of sockets) ws.terminate()
+  sockets.clear()
+  http.close()
+  await once(http, 'close')
+})
+
+async function client(code?: string, token?: string) {
+  const ws = new WebSocket(origin.replace('http', 'ws') + '/socket', { origin })
+  sockets.add(ws)
+  const inbox: Notification[] = []
+  ws.on('message', (buf) => inbox.push(JSON.parse(buf.toString())))
+  const send = (packet: Packet) => ws.send(JSON.stringify(packet))
+  await once(ws, 'open')
+  send({ op: 'open', version: VERSION, profile: { name: 'Alice', avatar: 1 }, code, token })
+  async function next<K extends Notification['op']>(op: K) {
+    if (inbox.length === 0) await once(ws, 'message')
+    const n = inbox.shift()
+    if (n?.op !== op) throw new Error('Expected ' + op + ', got ' + JSON.stringify(n))
+    return n as Extract<Notification, { op: K }>
+  }
+  return { ws, next, send, inbox }
+}
+
+describe('room service', () => {
+  it('authenticates a restored seat, routes only through host and locks a table', async () => {
+    const host = await client()
+    const {
+      ticket: { code, token },
+    } = await host.next('welcome')
+    expect(code).toMatch(/^\d{6}$/)
+    const a = await client(code)
+    const aw = await a.next('welcome')
+    const aJoin = await host.next('joined')
+    expect(aJoin.peer.id).toBe(aw.ticket.id)
+    expect(JSON.stringify(aw)).not.toContain(token)
+    const b = await client(code)
+    const bw = await b.next('welcome')
+    await host.next('joined')
+    a.send({ op: 'send', to: bw.ticket.id, route: 'relay', data: 'blocked' })
+    a.send({ op: 'send', to: 'host', route: 'signal', data: 'offer' })
+    const message = await host.next('receive')
+    expect(message).toEqual({ op: 'receive', route: 'signal', data: 'offer', from: aw.ticket.id })
+    expect(b.inbox).toEqual([])
+    host.send({ op: 'lock', locked: true })
+    host.send({ op: 'send', to: aw.ticket.id, route: 'relay', data: 'fallback data' })
+    expect((await a.next('receive')).data).toEqual('fallback data')
+    const outsider = await client(code)
+    expect((await outsider.next('error')).reason).toBe('started')
+    const fake = await client(code, 'f'.repeat(48))
+    expect((await fake.next('error')).reason).toBe('expired')
+    a.ws.terminate()
+    expect((await host.next('left')).permanent).toBe(false)
+    const resuming = await client(code, aw.ticket.token)
+    expect((await resuming.next('welcome')).ticket).toEqual(aw.ticket)
+    await host.next('joined')
+    host.send({ op: 'remove', id: aw.ticket.id, reason: 'removed' })
+    expect((await resuming.next('error')).reason).toBe('removed')
+    const evicted = await client(code, aw.ticket.token)
+    expect((await evicted.next('error')).reason).toBe('expired')
+  })
+
+  it('lets the same host resume and notifies guests on an explicit exit', async () => {
+    const original = await client()
+    const { ticket } = await original.next('welcome')
+    const guest = await client(ticket.code)
+    await guest.next('welcome')
+    await original.next('joined')
+    original.ws.terminate()
+    expect((await guest.next('left')).id).toBe('host')
+    const returned = await client(ticket.code, ticket.token)
+    expect((await returned.next('welcome')).peers.length).toBe(1)
+    expect((await guest.next('joined')).peer.id).toBe('host')
+    returned.send({ op: 'leave' })
+    expect((await guest.next('error')).reason).toBe('closed')
+    const late = await client(ticket.code)
+    expect((await late.next('error')).reason).toBe('notFound')
+  })
+
+  it('expires abandoned rooms', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    const guest = await client(ticket.code)
+    await guest.next('welcome')
+    host.ws.terminate()
+    await guest.next('left')
+    expect((await guest.next('error')).reason).toBe('closed')
+    const late = await client(ticket.code, ticket.token)
+    expect((await late.next('error')).reason).toBe('expired')
+  })
+
+  it('rejects a seventh participant and malformed messages', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    for (let i = 0; i < 5; i++) {
+      const guest = await client(ticket.code)
+      await guest.next('welcome')
+    }
+    const seventh = await client(ticket.code)
+    expect((await seventh.next('error')).reason).toBe('full')
+    const other = await client()
+    await other.next('welcome')
+    other.ws.send('{')
+    expect((await other.next('error')).reason).toBe('invalid')
+  })
+})

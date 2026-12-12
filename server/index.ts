@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import sirv from 'sirv'
+import { attachRooms } from './rooms.ts'
 
 const serve = sirv('dist/client', { etag: true })
 const server = createServer((request, response) => {
@@ -10,5 +11,9 @@ const server = createServer((request, response) => {
   serve(request, response)
 })
 
+server.on('upgrade', (request, socket) => {
+  if (request.url !== '/socket') socket.destroy()
+})
+attachRooms(server)
 const port = Number(process.env.PORT ?? 3000)
 server.listen(port, () => console.log('NaProdej · port', port))

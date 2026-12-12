@@ -1,10 +1,8 @@
-import { deal, play, viewFor } from './engine'
-import type { Game, Mode, Move } from './engine'
+import { deal, play, viewFor } from './engine.ts'
+import type { Game, Mode, Move } from './engine.ts'
+import { HOST, MAX_SEATS, GUEST_WAIT } from '../net/constants.ts'
 
-export const MAX_SEATS = 6
-export const HOST = 'host'
-export const GUEST_WAIT = 60_000
-export const HOST_WAIT = 300_000
+export { HOST, MAX_SEATS, GUEST_WAIT }
 export const BOT_NAMES = ['Ada', 'Max', 'Emil', 'Zoe', 'Oskar', 'Luna']
 
 export interface Player {
