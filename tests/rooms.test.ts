@@ -97,6 +97,29 @@ describe('room service', () => {
     expect((await late.next('error')).reason).toBe('notFound')
   })
 
+  it('lets a host send a burst of simultaneous turns to all five guests', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    const guests = []
+    for (let i = 1; i < 6; i++) {
+      const peer = await client(ticket.code)
+      const { ticket: seat } = await peer.next('welcome')
+      await host.next('joined')
+      guests.push({ peer, id: seat.id })
+    }
+    // Five copies of each state, plus individual acknowledgements.
+    for (let i = 0; i < 36; i++) {
+      for (const { id } of guests)
+        host.send({ op: 'send', to: id, route: 'relay', data: String(i) })
+    }
+    await Promise.all(
+      guests.map(async ({ peer }) => {
+        for (let i = 0; i < 36; i++) expect((await peer.next('receive')).data).toBe(String(i))
+      }),
+    )
+    expect(host.inbox).toEqual([])
+  })
+
   it('expires abandoned rooms', async () => {
     const host = await client()
     const { ticket } = await host.next('welcome')

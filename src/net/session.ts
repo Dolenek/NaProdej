@@ -402,7 +402,7 @@ export class Session {
     clearTimeout(this.timer)
     this.network?.stop(leave)
     const code = this.table?.code ?? this.ticket?.code
-    if (code && error !== 'duplicate' && error !== 'unavailable') {
+    if (code && error !== 'duplicate' && error !== 'unavailable' && error !== 'busy') {
       forgetRecent(code)
       void writeSave(code).catch(() => {})
     }

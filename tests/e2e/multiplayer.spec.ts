@@ -6,7 +6,8 @@ function usage(pages: Page[]) {
   // on the server's input and once on its output. No HTTP, TCP or TLS headers.
   const bytes = { control: 0, relay: 0 }
   const record = ({ payload }: { payload: string | Buffer }) => {
-    const route = JSON.parse(payload.toString()).route
+    const { op, route, reason } = JSON.parse(payload.toString())
+    if (op === 'error') console.error('Room error:', reason)
     bytes[route === 'relay' ? 'relay' : 'control'] += Buffer.byteLength(payload)
   }
   for (const p of pages)

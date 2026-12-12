@@ -152,8 +152,23 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
   wss.on('connection', (ws) => {
     let connection: ReturnType<typeof open>
     let left = false
-    let allowance = 100
-    let last = Date.now()
+    // A single host move can require five distinct private state messages.
+    // Give each established outbound link its own budget. Unknown targets
+    // share the sender budget and cannot create extra counters.
+    const budgets = new WeakMap<Member | WebSocket, { left: number; at: number }>()
+    function hasCapacity(packet: Packet) {
+      const peer =
+        connection && connection.member === connection.room.host && packet.op === 'send'
+          ? connection.room.members.get(packet.to)
+          : undefined
+      const key = peer ?? ws
+      const now = Date.now()
+      const budget = budgets.get(key) ?? { left: 100, at: now }
+      budget.left = Math.min(100, budget.left + (now - budget.at) * 0.02) - 1
+      budget.at = now
+      budgets.set(key, budget)
+      return budget.left >= 0
+    }
     const timeout = setTimeout(() => {
       if (!connection) ws.terminate()
     }, 10_000)
@@ -161,11 +176,8 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
     ws.on('pong', () => awaitingPong.delete(ws))
     ws.on('message', (bytes, binary) => {
       if (ws.readyState !== WebSocket.OPEN) return
-      const now = Date.now()
-      allowance = Math.min(100, allowance + (now - last) * 0.02) - 1
-      last = now
-      if (binary || allowance < 0) {
-        reject(ws, 'busy')
+      if (binary) {
+        reject(ws, 'invalid')
         return
       }
       let value: unknown
@@ -181,6 +193,10 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         return
       }
       const packet = parsed.data
+      if (!hasCapacity(packet)) {
+        reject(ws, 'busy')
+        return
+      }
       if (!connection) {
         if (packet.op !== 'open') {
           reject(ws, 'invalid')
