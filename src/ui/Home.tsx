@@ -49,7 +49,7 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
     setInvalid(false)
   }
   return (
-    <main className="landing">
+    <main className={'landing ' + page}>
       <section className="box-art" aria-label="NaProdej">
         <h1>
           <Brand />

@@ -87,7 +87,7 @@ h3 {
 }
 .town::before {
   content: '';
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: -1;
   background: #83c2cb url('/art/panorama.webp') center center / cover no-repeat;
@@ -168,7 +168,7 @@ h3 {
 }
 @media (hover: hover) {
   .tool:hover,
-  .choice-row button:enabled:hover,
+  .choice-row button:enabled[aria-pressed='false']:hover,
   .icon-btn:not(.plain):enabled:hover,
   .btn.secondary:enabled:hover {
     background: #ffebae;
@@ -278,6 +278,8 @@ h3 {
   position: relative;
   display: grid;
   justify-items: center;
+  justify-self: center;
+  width: min(100%, 78svh);
   min-width: 0;
 }
 .box-art h1 {
@@ -324,21 +326,21 @@ h3 {
 }
 .fan > div {
   position: absolute;
-  width: 37%;
+  width: 35%;
   transform-origin: 50% 95%;
   filter: drop-shadow(0 8px 8px #11273438);
 }
 .fan-0 {
-  left: 10%;
+  left: 5%;
   top: 10%;
 }
 .fan-1 {
-  left: 32%;
+  left: 32.5%;
   top: 0;
   z-index: 2;
 }
 .fan-2 {
-  right: 10%;
+  right: 3%;
   top: 8%;
   z-index: 1;
 }
@@ -699,6 +701,14 @@ dialog::backdrop {
     font-size: 13px;
   }
 }
+@media (min-width: 741px) and (max-height: 800px) {
+  .landing {
+    padding-block: 10px 49px;
+  }
+  .entry {
+    padding-block: 32px;
+  }
+}
 @media (max-width: 740px) {
   .toolbar {
     padding: 12px 14px;
@@ -825,6 +835,30 @@ dialog::backdrop {
   }
   .landing {
     padding-bottom: 22px;
+  }
+}
+@media (max-width: 740px) and (max-height: 800px) {
+  .landing:not(.main) .fan,
+  .landing:not(.main) .intro-meta {
+    display: none;
+  }
+  .landing:not(.main) .box-art {
+    width: min(240px, 36svh);
+    margin-bottom: 12px;
+  }
+}
+@media (min-width: 741px) and (max-height: 660px) {
+  .landing {
+    padding: 0 0 22px;
+  }
+  .entry {
+    padding: 24px;
+  }
+  .entry form {
+    gap: 12px;
+  }
+  .home-tools {
+    padding-block: 12px;
   }
 }
 @media (max-width: 740px) and (max-height: 600px) {

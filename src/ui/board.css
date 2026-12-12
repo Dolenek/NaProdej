@@ -627,7 +627,7 @@
 .exit-content {
   font-weight: 550;
 }
-@media (min-width: 741px) and (max-height: 760px) {
+@media (min-width: 741px) and (max-height: 800px) {
   .at-table .toolbar {
     padding-block: 8px;
   }
@@ -649,6 +649,15 @@
   }
   .dock {
     gap: 8px;
+  }
+}
+@media (min-width: 741px) and (max-width: 840px) {
+  .at-table .toolbar .brand {
+    width: 130px;
+  }
+  .phase-title {
+    position: static;
+    transform: none;
   }
 }
 @media (max-width: 1000px) {
@@ -771,19 +780,28 @@
     flex-wrap: wrap;
     gap: 10px 7px;
   }
+  .market {
+    --card-width: min(19svh, 152px);
+    --columns: 3;
+  }
+  .market:is(.count-4, .count-5, .count-6) {
+    --card-width: min(14svh, 138px);
+  }
+  .market.reveal:is(.count-4, .count-5, .count-6) {
+    --card-width: min(12svh, 118px);
+  }
+  .market.checks {
+    --card-width: min(18svh, 139px);
+  }
+  .market.count-4 {
+    --columns: 2;
+  }
   .market > div,
   .market.reveal > div {
-    flex: 0 0 min(31%, 19svh, 152px);
+    flex: 0 0 min(calc((100% + 7px) / var(--columns) - 7px), var(--card-width));
   }
-  .market:is(.count-4, .count-5, .count-6) > div {
-    flex-basis: min(31%, 14svh, 138px);
-  }
-  .market.reveal:is(.count-4, .count-5, .count-6) > div {
-    flex-basis: min(31%, 12svh, 118px);
-  }
-  .market.checks > div,
-  .market.checks:is(.count-4, .count-5, .count-6) > div {
-    flex-basis: min(31%, 18svh, 139px);
+  .market {
+    max-width: calc((var(--card-width) + 7px) * var(--columns) - 7px);
   }
   .market.reveal .trade {
     gap: 6px;
@@ -952,8 +970,8 @@
   .market {
     gap: 7px;
   }
-  .market.homes:is(.count-4, .count-5, .count-6) > div {
-    flex-basis: clamp(66px, 12svh, 86px);
+  .market.homes:is(.count-4, .count-5, .count-6) {
+    --card-width: min(12svh, 86px);
   }
   .bid-panel {
     padding-block: 10px 12px;

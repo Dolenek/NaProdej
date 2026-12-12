@@ -214,3 +214,44 @@
     min-height: 48px;
   }
 }
+@media (max-width: 740px) and (max-height: 800px) {
+  .lobby {
+    margin: 4px auto 20px;
+    gap: 8px;
+    padding: 18px 19px;
+  }
+  .invite-panel h2 {
+    font-size: 27px;
+  }
+  .invite-panel > h2 + .help {
+    display: none;
+  }
+  .invite-panel {
+    gap: 7px;
+    padding-bottom: 8px;
+  }
+  .invite-panel .variant {
+    margin: 3px 0 0;
+  }
+  .invite-panel .variant .help {
+    margin-top: 5px;
+    font-size: 12px;
+  }
+  .roster {
+    gap: 7px;
+  }
+  .lobby-list li {
+    height: 41px;
+  }
+  .lobby-list .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .roster-heading h3 {
+    font-size: 22px;
+  }
+  .lobby-start .btn {
+    min-height: 44px;
+    padding: 10px;
+  }
+}
