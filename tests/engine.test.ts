@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   advance,
+  auctionExit,
   checkDeck,
   deal,
   minimumBid,
@@ -113,10 +114,13 @@ describe('auction', () => {
   it('fully refunds only the first withdrawal in shortage mode', () => {
     const g = deal(3, 'shortage')
     g.turn = 0
+    const lowest = g.market[0]
     for (const seat of [0, 1, 2]) accept(g, seat, { kind: 'bid', amount: seat + 2 })
+    expect(auctionExit(viewFor(g, 0), 0)).toEqual({ home: 0, cost: 0, refund: 2 })
     accept(g, 0, { kind: 'pass' })
     expect(g.market).toHaveLength(2)
     expect(g.players[0].award).toBe(0)
+    expect(auctionExit(viewFor(g, 1), 1)).toEqual({ home: lowest, cost: 2, refund: 1 })
     accept(g, 1, { kind: 'pass' })
     expect(g.players.map((p) => p.cash)).toEqual([28, 26, 24])
     expect(g.players.map((p) => p.hand.length)).toEqual([0, 1, 1])

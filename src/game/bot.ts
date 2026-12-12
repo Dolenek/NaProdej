@@ -1,4 +1,4 @@
-import { minimumBid, rules } from './engine'
+import { auctionExit, minimumBid, rules } from './engine'
 import type { GameView, Move } from './engine'
 
 /** Uses the same information as the human who would occupy this seat. */
@@ -24,7 +24,7 @@ export function chooseMove(view: GameView, seat: number, random = Math.random): 
   const next = minimumBid(players)
   if (next > self.cash) return { kind: 'pass' }
   const left = rules(players.length, mode).rounds - round + 1
-  const walkAwayEmpty = mode === 'shortage' && players.every((p) => p.award === null)
+  const walkAwayEmpty = auctionExit(view, seat).home === 0
   const risk = walkAwayEmpty ? Math.max(0.65, high / 30) : (high - low) / 30
   const quality = high / 30
   const budget = Math.min(5, self.cash / left)

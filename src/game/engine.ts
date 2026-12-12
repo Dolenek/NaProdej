@@ -93,17 +93,33 @@ export function minimumBid(players: { bid: number }[]) {
   return Math.max(...players.map((p) => p.bid)) + 1
 }
 
-function price(player: Account, winner: boolean) {
-  if (player.award === 0) return 0
-  return winner ? player.bid : Math.ceil(player.bid / 2)
+function price(bid: number, home: number, winner: boolean) {
+  if (home === 0) return 0
+  return winner ? bid : Math.ceil(bid / 2)
 }
 
-function takeHome(game: Game, seat: number, winner: boolean) {
+// The first shortage withdrawal leaves the market unchanged. Count active
+// bidders to distinguish it from the next withdrawal in both UI and play.
+export function auctionExit(
+  game: { market: number[]; players: Pick<Account, 'bid' | 'award'>[] },
+  seat: number,
+) {
+  const active = game.players.filter((p) => p.award === null).length
+  const home = game.market.length < active ? 0 : game.market[0]
+  const bid = game.players[seat].bid
+  const cost = price(bid, home, active === 1)
+  return { home, cost, refund: bid - cost }
+}
+
+function takeHome(game: Game, seat: number) {
   const p = game.players[seat]
-  const none = game.market.length < game.players.filter((p) => p.award === null).length
-  p.award = none ? 0 : game.market.shift()!
-  p.cash -= price(p, winner)
-  if (p.award) p.hand.push(p.award)
+  const { home, cost } = auctionExit(game, seat)
+  p.award = home
+  p.cash -= cost
+  if (home) {
+    game.market.shift()
+    p.hand.push(home)
+  }
 }
 
 function auction(game: Game, seat: number, move: Move): boolean {
@@ -115,7 +131,7 @@ function auction(game: Game, seat: number, move: Move): boolean {
       return false
     p.bid = amount
   } else {
-    takeHome(game, seat, false)
+    takeHome(game, seat)
   }
 
   do {
@@ -123,11 +139,11 @@ function auction(game: Game, seat: number, move: Move): boolean {
   } while (game.players[game.turn].award !== null)
 
   if (game.market.length === 1) {
-    takeHome(game, game.turn, true)
+    takeHome(game, game.turn)
     const trades = game.players.map((player, index) => ({
       seat: index,
       home: player.award!,
-      amount: price(player, index === game.turn),
+      amount: price(player.bid, player.award!, index === game.turn),
     }))
     game.history.push({
       phase: 'buy',

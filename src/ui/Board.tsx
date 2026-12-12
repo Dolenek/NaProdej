@@ -18,7 +18,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { motion } from 'motion/react'
-import { minimumBid, rules } from '../game/engine'
+import { auctionExit, minimumBid, rules } from '../game/engine'
 import type { GameView, Round } from '../game/engine'
 import { GUEST_WAIT, paused } from '../game/table'
 import type { Player, TableView } from '../game/table'
@@ -309,9 +309,6 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
   const [offer, setOffer] = useState(minimum)
   const max = game.self.cash
   const cannotRaise = max < minimum
-  const getsNothing = game.mode === 'shortage' && game.market.length === view.players.length - 1
-  const returned = getsNothing ? mine.bid : Math.floor(mine.bid / 2)
-  const cost = mine.bid - returned
   if (!canAct)
     return (
       <div className="paper waiting-action">
@@ -343,6 +340,7 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
         )}
       </div>
     )
+  const { home, cost, refund } = auctionExit(game, view.seat)
   return (
     <section className="paper bid-panel" data-testid="auction">
       <div className="bid-controls">
@@ -396,16 +394,16 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
               money(max - offer)}
         </span>
         <span data-testid="pass-info">
-          {getsNothing
+          {home === 0
             ? t('Odstoupíš bez domu', 'Pass without a property') +
-              (mine.bid ? t(' · vrátí se ti ', ' · full refund ') + money(returned) : '')
+              (mine.bid ? t(' · vrátí se ti ', ' · full refund ') + money(refund) : '')
             : t('Odstoupení · dům č. ', 'Passing · property ') +
-              game.market[0] +
+              home +
               (mine.bid > 0
                 ? t(' · zaplatíš ', ' · cost ') +
                   money(cost) +
                   t(', zpět ', ', refund ') +
-                  money(returned)
+                  money(refund)
                 : t(' zdarma', ' for free'))}
         </span>
       </div>
