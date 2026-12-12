@@ -73,13 +73,22 @@ export async function leave(page: Page) {
 }
 
 export async function fits(page: Page) {
-  const size = await page.evaluate(async () => {
+  const { size, clipped } = await page.evaluate(async () => {
     await document.fonts.ready
     await Promise.all(Array.from(document.images, (img) => img.decode()))
     const el = document.documentElement
-    return { width: el.scrollWidth, height: el.scrollHeight }
+    // A card can collapse to its border, or its price can overlap the next
+    // column, without the page itself ever overflowing.
+    const cards = document.querySelectorAll('.market > div, .hand-card')
+    const amounts = document.querySelectorAll('.trade-amount')
+    const clipped = [
+      ...Array.from(cards).filter((card) => card.clientWidth < 34),
+      ...Array.from(amounts).filter((price) => price.scrollWidth > price.clientWidth + 1),
+    ].map((item) => item.textContent)
+    return { size: { width: el.scrollWidth, height: el.scrollHeight }, clipped }
   })
   expect(size).toEqual(page.viewportSize())
+  expect(clipped).toEqual([])
 }
 
 export async function humanRoom(pages: Page[], mode: 'classic' | 'shortage' = 'classic') {

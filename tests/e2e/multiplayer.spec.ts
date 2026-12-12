@@ -46,6 +46,14 @@ for (const { size, mode, route, rounds, cards } of games) {
     await expect(host.locator('[data-route=relay]')).toHaveCount(relays)
     await expect(host.locator('[data-route=direct]')).toHaveCount(size - relays - 1)
     await start(players)
+    if (route === 'relay') {
+      // Play the full three- and six-seat extremes with phones rotated mid-game.
+      await Promise.all([
+        host.setViewportSize({ width: 568, height: 320 }),
+        players[1].setViewportSize({ width: 640, height: 360 }),
+        players[2].setViewportSize({ width: 844, height: 390 }),
+      ])
+    }
     const seen = new Set<number>()
     for (let i = 1; i <= rounds; i++) {
       const market = host.getByTestId('market').locator('[data-home]')
@@ -124,6 +132,14 @@ for (const { size, mode, route, rounds, cards } of games) {
         )
       }
       await expect(host.getByTestId('reveal')).toBeVisible()
+      if (sales === 1) {
+        await Promise.all(
+          players.map(async (p) => {
+            await expect(p.getByTestId('reveal')).toBeVisible()
+            await fits(p)
+          }),
+        )
+      }
       sold += await host.getByTestId('reveal').locator('[data-home]').count()
       await advance(host)
     }

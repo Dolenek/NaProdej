@@ -172,7 +172,6 @@ h3 {
   .icon-btn:not(.plain):enabled:hover,
   .btn.secondary:enabled:hover {
     background: #ffebae;
-    transform: translateY(-2px);
   }
   .btn.primary:enabled:hover {
     background: #c23517;
@@ -180,8 +179,8 @@ h3 {
   .btn.navy:enabled:hover {
     background: #205977;
   }
-  .btn:enabled:hover {
-    transform: translateY(-2px);
+  .btn.resume:enabled:hover {
+    background: #ffdb73;
   }
   .icon-btn.plain:hover {
     background: #13394a15;

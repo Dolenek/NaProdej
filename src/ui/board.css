@@ -221,7 +221,9 @@
   flex-basis: clamp(94px, 21.5vh, 180px);
 }
 .trade {
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   justify-items: stretch;
 }
@@ -233,8 +235,9 @@
   font-size: 16px;
 }
 .trade-amount {
-  font: 800 clamp(20px, 3vh, 31px)/1 var(--display);
+  font: 800 min(24cqw, clamp(20px, 3vh, 31px))/1 var(--display);
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 .trade.own {
   color: var(--gold);
@@ -485,8 +488,13 @@
 .hand-card[aria-pressed='true'] .property-card {
   outline: 4px solid var(--gold);
 }
-.hand-card:enabled:hover {
-  transform: translateY(-8px);
+@media (hover: hover) {
+  .hand-card .property-card {
+    transition: transform 0.18s;
+  }
+  .hand-card:enabled[aria-pressed='false']:hover .property-card {
+    transform: translateY(-6px);
+  }
 }
 .hand-card:disabled:not([aria-pressed='true']) {
   opacity: 0.55;
@@ -893,7 +901,7 @@
     font-size: 13px;
   }
   .trade-amount {
-    font-size: 19px;
+    font-size: min(24cqw, 19px);
   }
   .pocket button {
     font-size: 14px;
@@ -1110,5 +1118,293 @@
   .bid-info {
     margin-top: 7px;
     font-size: 11px;
+  }
+}
+
+/* Short landscape screens keep the wallet in the toolbar and use one row per deck. */
+@media (min-width: 530px) and (max-height: 600px) and (orientation: landscape) {
+  .at-table:has(.pocket) {
+    height: 100svh;
+  }
+  .at-table .toolbar {
+    padding: 4px 2%;
+    min-height: 46px;
+  }
+  .at-table:has(.pocket) .toolbar .brand {
+    display: none;
+  }
+  .at-table .toolbar nav {
+    margin-left: auto;
+    gap: 6px;
+  }
+  .at-table .tool {
+    min-width: 38px;
+    height: 38px;
+  }
+  .phase-title {
+    position: absolute;
+    transform: translateX(-50%);
+    text-align: center;
+    justify-items: center;
+  }
+  .phase-title strong {
+    font-size: 21px;
+  }
+  .phase-title span {
+    font-size: 13px;
+  }
+  .pocket {
+    position: absolute;
+    top: calc(4px + env(safe-area-inset-top));
+    left: max(2%, calc(50% - 740px), env(safe-area-inset-left));
+    width: auto;
+    gap: 6px;
+  }
+  .pocket button {
+    font-size: 14px;
+    gap: 6px;
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+  .pocket .ledger {
+    min-width: 38px;
+    padding: 6px;
+    justify-content: center;
+  }
+  .pocket .ledger span,
+  .pocket .caret {
+    display: none;
+  }
+  .board {
+    gap: 6px;
+    width: min(96%, 1150px);
+    padding: 0 0 12px;
+  }
+  .seats {
+    display: flex;
+    padding-top: 4px;
+    gap: 6px;
+  }
+  .seats .seat {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    gap: 5px;
+    text-align: left;
+    border-radius: 12px;
+  }
+  .seats .seat .avatar {
+    width: 30px;
+  }
+  .seats .seat-name,
+  .seats .seat-status {
+    justify-content: start;
+    font-size: clamp(12px, 1.55vw, 14px);
+    line-height: 1.15;
+    gap: 3px;
+  }
+  .seat.active::after {
+    display: none;
+  }
+  .table-center {
+    container-type: size;
+    min-height: 108px;
+    gap: 7px;
+  }
+  .table-caption {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .table-caption h2 {
+    font-size: clamp(21px, 6svh, 30px);
+  }
+  .table-caption p {
+    margin-top: 0;
+    font-size: clamp(12px, 3svh, 15px);
+  }
+  .market,
+  .hand {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    gap: clamp(5px, 1vw, 12px);
+  }
+  /* The middle section gets the height left after actions and safe areas. */
+  .market > div {
+    flex: 0 1 min(180px, 77cqh - 25px);
+  }
+  .market.checks > div {
+    flex-basis: min(228px, 150cqh - 49px);
+  }
+  .market.reveal > div {
+    flex: 0 1 min(160px, 78cqh - 51px);
+  }
+  .market.reveal .trade {
+    gap: 4px;
+  }
+  .trade .sold-name {
+    font-size: 13px;
+  }
+  .no-home {
+    font-size: 12px;
+    aspect-ratio: 0.96;
+  }
+  .bid-panel,
+  .waiting-action,
+  .recap-action {
+    min-height: 86px;
+    padding: 9px 14px;
+    border-width: 2px;
+    border-radius: 16px;
+  }
+  .recap-action {
+    flex-direction: row;
+    min-height: 62px;
+    padding-block: 7px;
+    gap: 16px;
+  }
+  .recap-action .btn,
+  .recap-action p {
+    min-width: 46%;
+    font-size: clamp(13px, 2.2vw, 16px);
+  }
+  .bid-controls,
+  .bid-info {
+    display: flex;
+    gap: 9px;
+    flex-direction: row;
+  }
+  .bid-info {
+    margin-top: 9px;
+    font-size: clamp(11px, 1.65vw, 13px);
+  }
+  .bid-info span:last-child {
+    text-align: right;
+  }
+  .stepper {
+    gap: 5px;
+    min-width: min(32%, 195px);
+    margin: 0;
+    justify-content: space-between;
+  }
+  .stepper div {
+    min-width: 0;
+  }
+  .stepper small {
+    display: none;
+  }
+  .stepper output {
+    font-size: clamp(21px, 3.8vw, 26px);
+    white-space: nowrap;
+  }
+  .stepper .icon-btn {
+    height: 40px;
+    width: 40px;
+  }
+  .dock .btn {
+    font-size: 16px;
+    gap: 6px;
+    min-height: 42px;
+    padding: 6px;
+  }
+  .sale-panel {
+    display: flex;
+    align-items: center;
+    width: min(100%, 980px);
+    gap: 10px;
+    padding: 0;
+  }
+  .sale-panel .btn {
+    flex: 0 0 clamp(138px, 21vw, 180px);
+    min-width: 0;
+    min-height: 52px;
+  }
+  .hand {
+    min-width: 0;
+    gap: clamp(4px, 0.85vw, 8px);
+  }
+  .dock .sale-panel .hand .hand-card {
+    flex: 0 1 min(22svh, 108px);
+  }
+  .hand-card[aria-pressed='true'] {
+    transform: translateY(-5px);
+  }
+  .hand-card[aria-pressed='true'] .property-card {
+    outline-width: 3px;
+  }
+  .board[data-phase='finished'] {
+    padding-bottom: 4px;
+  }
+  .results {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+    grid-template-areas:
+      'prize scores'
+      'winner scores'
+      'actions scores'
+      'actions note';
+    gap: 5px 16px;
+    padding: 11px 15px;
+    width: min(100%, 840px);
+    align-items: center;
+  }
+  .results > svg {
+    grid-area: prize;
+    margin: auto;
+  }
+  .results h2 {
+    grid-area: winner;
+    font-size: clamp(20px, 5.5svh, 29px);
+    margin: 0;
+  }
+  .results table {
+    grid-area: scores;
+    font-size: clamp(12px, 3.6svh, 16px);
+  }
+  .results .avatar {
+    width: min(6svh, 30px);
+  }
+  .results th,
+  .results td {
+    padding-block: clamp(3px, 1svh, 6px);
+  }
+  .results .help {
+    grid-area: note;
+    margin: 0;
+    font-size: 12px;
+  }
+  .result-actions {
+    grid-area: actions;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+    margin: 0;
+  }
+  .result-actions .btn {
+    width: 100%;
+    font-size: 14px;
+    min-height: 38px;
+    padding: 5px;
+  }
+}
+@media (min-width: 530px) and (max-width: 740px) and (max-height: 600px) and (orientation: landscape) {
+  .seats:is(.seats-5, .seats-6) .seat .avatar {
+    display: none;
+  }
+  .seats:is(.seats-5, .seats-6) :is(.seat-name, .seat-status) {
+    justify-content: center;
+  }
+}
+@media (min-width: 530px) and (max-width: 680px) and (max-height: 600px) and (orientation: landscape) {
+  .board[data-phase='sell'] .table-center {
+    min-height: 90px;
+  }
+  .hand:is(.count-8, .count-9, .count-10) {
+    display: grid;
+    grid-template-columns: repeat(5, min(15svh, 65px));
+    gap: 7px 10px;
+  }
+  .hand.count-8 {
+    grid-template-columns: repeat(4, min(15svh, 65px));
   }
 }
