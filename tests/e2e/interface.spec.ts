@@ -1,5 +1,35 @@
 import { create, expect, fits, leave, test } from './people'
 
+test('a saved solo game fits on a small ticket and opens the same table', async ({ person }) => {
+  const p = await person({ screen: 'compact' })
+  await p.goto('/')
+  await p.getByTestId('solo-menu').click()
+  await p.getByTestId('solo').click()
+  await p.getByTestId('auction').waitFor()
+  const ranks = await p.locator('.market .property-rank').allTextContents()
+  await p.goto('/')
+  await expect(p.getByTestId('resume')).toBeVisible()
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    await p.setViewportSize(viewport)
+    await fits(p)
+    const lines = await p
+      .locator('.ticket-wording')
+      .evaluateAll((labels) =>
+        labels.map((label) =>
+          Math.round(label.clientHeight / parseFloat(getComputedStyle(label).lineHeight)),
+        ),
+      )
+    expect(lines).toEqual([1, 1, 1, 1])
+    await p.locator('.language').click()
+  }
+  await p.getByTestId('resume').click()
+  await expect(p.locator('.market .property-rank')).toHaveText(ranks)
+  await expect(p).toHaveURL(/#solo$/)
+})
+
 test('a full lobby keeps the host controls on screen on small phones', async ({ person }) => {
   const host = await person({ screen: 'compact' })
   await create(host)

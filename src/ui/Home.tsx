@@ -1,23 +1,12 @@
 import { useEffect, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bot,
-  Check,
-  Clock3,
-  Dices,
-  DoorOpen,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Users,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Clock3, Dices, Pencil, Users } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { Mode } from '../game/engine'
 import { defaultProfile, session } from '../net/session'
 import { identity } from '../net/protocol'
 import { recentTable } from '../net/save'
 import { Brand } from './Brand'
+import { PlayTicket } from './PlayTicket'
 import { Avatar, PropertyCard } from './Illustrations'
 import { Dialog, Variant } from './Common'
 import { useText } from './language'
@@ -84,7 +73,7 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
           ))}
         </div>
       </section>
-      <section className="paper entry">
+      <section className={page === 'main' ? 'entry ticket-menu' : 'paper entry'}>
         {page !== 'main' && (
           <div className="subheading">
             <button
@@ -158,45 +147,18 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
             </p>
           )}
           {page === 'main' ? (
-            <>
+            <div className="tickets">
               {recent && (
-                <button
-                  type="button"
-                  className="btn resume"
-                  data-testid="resume"
+                <PlayTicket
+                  action="resume"
+                  recent={recent}
                   onClick={() => void session.resume(recent)}
-                >
-                  <RotateCcw />
-                  {recent === 'solo'
-                    ? t('Pokračovat proti počítači', 'Resume solo game')
-                    : t('Zpět ke stolu ', 'Rejoin table ') + recent}
-                </button>
+                />
               )}
-              <div className="rule-line" />
-              <button className="btn primary" data-testid="create">
-                <Plus />
-                {t('Vytvořit místnost', 'Create room')}
-              </button>
-              <button
-                className="btn navy"
-                data-testid="join-menu"
-                type="button"
-                onClick={() => setPage('join')}
-              >
-                <DoorOpen />
-                {t('Připojit se', 'Join a room')}
-              </button>
-              <div className="or">{t('nebo', 'or')}</div>
-              <button
-                className="btn secondary"
-                data-testid="solo-menu"
-                type="button"
-                onClick={() => setPage('solo')}
-              >
-                <Bot />
-                {t('Hrát proti počítači', 'Play with bots')}
-              </button>
-            </>
+              <PlayTicket action="create" type="submit" />
+              <PlayTicket action="join-menu" onClick={() => setPage('join')} />
+              <PlayTicket action="solo-menu" onClick={() => setPage('solo')} />
+            </div>
           ) : page === 'join' ? (
             <>
               <div className="code-field">
