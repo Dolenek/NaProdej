@@ -7,25 +7,27 @@ The local suite uses Node.js 22.20 or newer, npm and Playwright's Chromium. Run 
 ```sh
 npm ci
 npx playwright install chromium
-npm run check
-npm run test:e2e
+npm run verify
 ```
 
 On Linux the browser also needs its system libraries. A machine provisioned for Playwright may already have them. See the [Playwright browser setup guide](https://playwright.dev/docs/browsers#install-system-dependencies).
 
 ## What the tests cover
 
-| Suite                                                                 | Coverage                                                                                                                           |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| [Rules](../tests/engine.test.ts)                                      | Starting cash, deck sizes, the printed auction example, refunds, invalid actions, hidden choices, the last seller and tie-breaking |
-| [Simulations](../tests/simulation.test.ts)                            | 1,250 seeded games per combination of 3–6 seats and two variants, including checks for card and money conservation                 |
-| [Table](../tests/table.test.ts) · [Updates](../tests/updates.test.ts) | Seat ownership, stale messages, simultaneous choices, private views and recovery from missing updates                              |
-| [Room service](../tests/rooms.test.ts)                                | Ticket checks, room boundaries, capacity, host recovery, expiry and updates sent to all five guests at once                        |
-| [Interface](../tests/e2e/interface.spec.ts)                           | Portrait and landscape layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch           |
-| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                       | Six full matches in separate browser profiles, rotation during play, card and price visibility, direct, relayed and mixed rooms    |
-| [Recovery](../tests/e2e/resilience.spec.ts)                           | Direct channel loss, guest and host restoration, room codes, in-page invitations and permanent bot substitution                    |
+| Suite                                                                 | Coverage                                                                                                                                          |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Rules](../tests/engine.test.ts)                                      | Starting cash, decks, refunds, all 720 possible sale confirmation orders at six seats, the last seller and tie-breaking                           |
+| [Simulations](../tests/simulation.test.ts)                            | 1,250 games per seat count and variant. Replays the ledger to check ownership, cash, checks and rank for every player                             |
+| [Table](../tests/table.test.ts) · [Updates](../tests/updates.test.ts) | Seat ownership, stale actions, simultaneous choices, identical messages for others when a secret choice changes and recovery from missing updates |
+| [Room service](../tests/rooms.test.ts)                                | Ticket checks, room boundaries, capacity, transfer between tabs, host recovery, expiry and simultaneous updates to five guests                    |
+| [Interface](../tests/e2e/interface.spec.ts)                           | Portrait and landscape layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch                          |
+| [Auctions](../tests/e2e/auction.spec.ts)                              | Cash previews, odd and even refunds, a bid of $28,000 and starting the next round with no cash in both variants                                   |
+| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                       | Six full matches in separate browser profiles, rotation during play, card and price visibility, direct, relayed and mixed rooms                   |
+| [Recovery](../tests/e2e/resilience.spec.ts)                           | Direct channel loss, guest and host restoration during auctions and sealed sales, invitations and permanent bot substitution                      |
 
-`npm run check` runs Vitest, type checks the project and builds both the client and the production server. The room tests open temporary loopback ports. `npm run test:e2e` builds the project and starts a fresh server on `127.0.0.1:4183` with external STUN disabled. Each player gets a separate browser context, including its own IndexedDB database.
+`npm run verify` runs the full suite with one production build. For faster feedback, `npm test` runs only Vitest and `npm run check` adds type checking and the production build. The room tests open temporary loopback ports.
+
+`npm run test:e2e` builds the project and runs just the browser suite. By default Playwright starts a fresh production server on `127.0.0.1:4183` with external STUN disabled. Each player gets a separate browser context, including its own IndexedDB database. When a browser test fails, Playwright saves a screenshot under `test-results/`.
 
 To run just one scenario after a build, use a title filter.
 
