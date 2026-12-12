@@ -40,6 +40,35 @@ function simulate(n: number, mode: Mode, seed: number) {
 
   const buys = g.history.filter((h) => h.phase === 'buy')
   verify(buys.length === rounds, 'Wrong round count')
+  // Replay the public ledger independently for each seat. Room-wide totals
+  // alone would miss two players receiving each other's property or check.
+  const accounts = g.players.map(() => ({ cash, homes: new Set<number>(), checks: 0 }))
+  for (const round of g.history) {
+    const seats = new Set(round.trades.map((t) => t.seat))
+    if (round.phase === 'buy') {
+      verify(seats.size === n && round.trades.length === n, 'Missing or repeated buyer')
+    } else {
+      verify(
+        accounts.every((a, i) => seats.has(i) === a.homes.size > 0),
+        'Wrong set of sellers',
+      )
+      verify(
+        round.automatic ? seats.size === 1 : seats.size === round.trades.length,
+        'Repeated seller',
+      )
+    }
+    for (const { seat, home, amount } of round.trades) {
+      const account = accounts[seat]
+      if (round.phase === 'buy') {
+        account.cash -= amount
+        if (home) account.homes.add(home)
+        else verify(mode === 'shortage' && amount === 0, 'Charged without a property')
+      } else {
+        verify(account.homes.delete(home), 'Sold a property the player did not hold')
+        account.checks += amount
+      }
+    }
+  }
   const spent = buys.flatMap((h) => h.trades).reduce((sum, t) => sum + t.amount, 0)
   const sold = g.history
     .filter((h) => h.phase === 'sell')
@@ -61,6 +90,14 @@ function simulate(n: number, mode: Mode, seed: number) {
     'Check conservation',
   )
   const totals = scores(g)
+  for (const { seat, cash, checks, total, rank } of totals) {
+    const account = accounts[seat]
+    verify(!account.homes.size, 'Unsold properties')
+    verify(cash === account.cash && checks === account.checks, 'Wrong personal balance')
+    verify(total === cash + checks, 'Wrong personal total')
+    const ahead = totals.filter((p) => p.total > total || (p.total === total && p.cash > cash))
+    verify(rank === ahead.length + 1, 'Wrong personal rank')
+  }
   verify(
     totals.reduce((sum, p) => sum + p.total, 0) ===
       n * cash - spent + checks.reduce((a, b) => a + b, 0),

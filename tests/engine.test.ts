@@ -125,6 +125,41 @@ describe('auction', () => {
 })
 
 describe('selling and scoring', () => {
+  it('pays by property rank for all 720 confirmation orders at a full table', () => {
+    const houses = [12, 27, 8, 30, 2, 19]
+    const game = selling(
+      houses.map((home) => [home]),
+      [14, 0, 3, 5, 14, 0],
+    )
+    let orders = 0
+    function confirm(g: Game, remaining: number[]) {
+      if (remaining.length === 0) {
+        expect(g.between).toBe(true)
+        expect(g.players.map((p) => p.checks)).toEqual([[3], [14], [0], [14], [0], [5]])
+        expect(g.history).toHaveLength(1)
+        orders++
+        return
+      }
+      for (const seat of remaining) {
+        const branch = structuredClone(g)
+        accept(branch, seat, { kind: 'sell', home: houses[seat] })
+        if (remaining.length > 1) {
+          expect(branch.history).toHaveLength(0)
+          expect(branch.players.every((p) => p.checks.length === 0)).toBe(true)
+        }
+        confirm(
+          branch,
+          remaining.filter((s) => s !== seat),
+        )
+      }
+    }
+    confirm(
+      game,
+      houses.map((_, seat) => seat),
+    )
+    expect(orders).toBe(720)
+  })
+
   it('hides decks, cash, hands and pending choices, then reveals together', () => {
     const g = selling([[28], [20], [8]], [0, 12, 13])
     expect(play(g, 1, { kind: 'sell', home: 28 })).toBe(false)

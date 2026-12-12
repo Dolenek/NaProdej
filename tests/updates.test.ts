@@ -12,6 +12,39 @@ function setup() {
 }
 
 describe('game updates', () => {
+  it('makes two different sealed choices indistinguishable to every other seat', () => {
+    const table = setup()
+    const game = table.game!
+    while (game.phase === 'buy') {
+      if (game.between) expect(advance(game)).toBe(true)
+      else expect(play(game, game.turn, { kind: 'pass' })).toBe(true)
+    }
+
+    // Both branches start from the same real auction history. Compare the
+    // actual serialized payloads, including nested fields and partial updates.
+    const seller = game.players.findIndex((p, i) => i > 0 && p.hand.length >= 2)
+    expect(seller).toBeGreaterThan(0)
+    const [first, second] = game.players[seller].hand
+    const after = (home: number) => {
+      const copy = structuredClone(table)
+      expect(play(copy.game!, seller, { kind: 'sell', home })).toBe(true)
+      copy.revision++
+      return copy.players.map((p) => project(copy, p.id))
+    }
+    const a = after(first)
+    const b = after(second)
+    for (const [seat, view] of a.entries()) {
+      expect(view.game!.players[seller].ready).toBe(true)
+      if (seat === seller) {
+        expect(view.game!.self.chosen).toBe(first)
+        expect(b[seat].game!.self.chosen).toBe(second)
+      } else {
+        expect(JSON.stringify(view)).toBe(JSON.stringify(b[seat]))
+        expect(JSON.stringify(turnUpdate(view))).toBe(JSON.stringify(turnUpdate(b[seat])))
+      }
+    }
+  })
+
   it('rebuilds the same private view for every seat across auctions, secret choices and reveals', () => {
     const table = setup()
     const privateViews = () => table.players.map((p) => project(table, p.id))
