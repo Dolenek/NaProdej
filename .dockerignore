@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!index.html
+!tsconfig*.json
+!vite.config.ts
+!src/
+!src/**
+!server/
+!server/**
+!scripts/
+!scripts/compress.mjs
+!public/
+!public/**
+docs/concepts/
+For-Sale_Rulebook_web.pdf

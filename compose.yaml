@@ -1,0 +1,19 @@
+services:
+  game:
+    build: .
+    ports:
+      - '${BIND_IP:-127.0.0.1}:${GAME_PORT:-3000}:3000'
+    environment:
+      STUN_URLS: '${STUN_URLS-stun:stun.l.google.com:19302}'
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '2'
