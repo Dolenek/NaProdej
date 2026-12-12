@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+coverage/
+test-results/
+playwright-report/
+.tmp/
+.DS_Store
+/For-Sale_Rulebook_web.pdf
