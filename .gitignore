@@ -11,3 +11,4 @@ playwright-report/
 .tmp/
 .DS_Store
 /For-Sale_Rulebook_web.pdf
+/docs/concepts/
