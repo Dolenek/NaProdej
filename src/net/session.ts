@@ -18,7 +18,16 @@ import type { Command, Table, TableView } from '../game/table'
 import { HOST, HOST_WAIT } from './constants'
 import { command, identity } from './protocol'
 import type { Failure, GameMessage, PeerInfo, Profile, Ticket } from './protocol'
-import { loadSave, locationCode, openAt, preference, remember, writeSave } from './save'
+import {
+  forgetRecent,
+  loadSave,
+  locationCode,
+  markRecent,
+  openAt,
+  preference,
+  remember,
+  writeSave,
+} from './save'
 import { Transport } from './transport'
 import type { Route } from './transport'
 
@@ -68,16 +77,33 @@ export class Session {
     this.subs.forEach((cb) => cb())
   }
 
-  async init() {
+  init() {
     if (this.initialized) return
     this.initialized = true
-    const code = locationCode()
-    if (!code) return
-    this.update({ status: 'connecting' })
+    window.addEventListener('hashchange', () => {
+      if (this.snapshot.status === 'home') {
+        if (locationCode()) void this.resume(locationCode())
+        else this.dismiss()
+      } else {
+        const code = this.ticket?.code ?? this.table?.code
+        if (code) openAt(code)
+      }
+    })
+    window.addEventListener('pagehide', () => {
+      const code = this.ticket?.code ?? this.table?.code
+      if (code) markRecent(code)
+    })
+    if (locationCode()) void this.resume(locationCode())
+  }
+
+  async resume(code: string, joinIfNew = false) {
+    if (!code || this.snapshot.status !== 'home') return
+    this.update({ status: 'connecting', error: undefined })
     const generation = this.generation
     const save = await loadSave(code).catch(() => undefined)
     if (this.generation !== generation) return
     if (!save || (save.ticket?.code && save.ticket.code !== code)) {
+      if (joinIfNew) return this.connect(code)
       this.update({ status: 'home', inviteCode: code === solo ? undefined : code })
       return
     }
@@ -85,9 +111,10 @@ export class Session {
     this.profile = save.profile
     this.ticket = save.ticket
     if (code === solo && this.table) {
+      openAt(solo)
       this.update({ status: 'online' })
       this.publish()
-    } else if (save.ticket) {
+    } else if (save.ticket && (save.ticket.id !== HOST || this.table)) {
       this.connect(code)
     } else this.fail('expired')
   }
@@ -116,9 +143,12 @@ export class Session {
       this.update({ status: 'online' })
       openAt(solo)
       this.publish()
+    } else if (action === 'join' && code) {
+      // Re-entering the code manually should reclaim the same private seat.
+      void this.resume(code, true)
     } else {
       this.update({ status: 'connecting' })
-      this.connect(action === 'join' ? code : undefined)
+      this.connect()
     }
   }
 
@@ -222,6 +252,7 @@ export class Session {
   private save() {
     const code = this.ticket?.code ?? this.table?.code
     if (!code) return
+    markRecent(code)
     const generation = this.generation
     void writeSave(code, { table: this.table, ticket: this.ticket, profile: this.profile }).catch(
       () => {
@@ -358,8 +389,10 @@ export class Session {
     clearTimeout(this.timer)
     this.network?.stop(leave)
     const code = this.table?.code ?? this.ticket?.code
-    if (code && error !== 'duplicate' && error !== 'unavailable')
+    if (code && error !== 'duplicate' && error !== 'unavailable') {
+      forgetRecent(code)
       void writeSave(code).catch(() => {})
+    }
     this.network = undefined
     this.table = undefined
     this.ticket = undefined

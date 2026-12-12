@@ -1,0 +1,131 @@
+import { create, expect, humanRoom, join, leave, move, start, test } from './people'
+
+test('mixed room switches just one failed WebRTC link to relay', async ({ person }) => {
+  const host = await person()
+  const a = await person({ screen: 'phone' })
+  const b = await person({ screen: 'tablet' })
+  await a.addInitScript(() => {
+    const Native = window.RTCPeerConnection
+    window.RTCPeerConnection = class extends Native {
+      constructor(config?: RTCConfiguration) {
+        super(config)
+        window.addEventListener('drop-call', () => this.close(), { once: true })
+      }
+    }
+  })
+  const players = [host, a, b]
+  await humanRoom(players)
+  await expect(host.locator('[data-route=direct]')).toHaveCount(2)
+  await a.evaluate(() => window.dispatchEvent(new Event('drop-call')))
+  await expect(a.locator('[data-route=relay]')).toBeVisible()
+  await expect(host.locator('[data-route=relay]')).toHaveCount(1)
+  await expect(host.locator('[data-route=direct]')).toHaveCount(1)
+  await start(players)
+  for (const _ of players) await move(players, 'bid')
+  for (const p of players) await expect(p.locator('.seat-status')).toHaveText([/\$/, /\$/, /\$/])
+})
+
+test('guest and host recover their seats and the very same auction', async ({ person }) => {
+  const [host, a, b] = await Promise.all([
+    person(),
+    person({ relay: true }),
+    person({ screen: 'phone' }),
+  ])
+  const players = [host, a, b]
+  const code = await humanRoom(players)
+  await start(players)
+  await move(players, 'bid')
+  const cards = await host.locator('.market .property-rank').allTextContents()
+  const turn = await host.locator('.seat.active strong').innerText()
+  const invite = host.url()
+  await a.goto('about:blank')
+  await expect(host.locator('.pause')).toBeVisible()
+  await expect(b.locator('.pause')).toBeVisible()
+  await a.goto(invite)
+  await expect(a.getByTestId('board')).toHaveAttribute('data-seat', '1')
+  await expect(host.locator('.pause')).toBeHidden()
+  await host.goto('about:blank')
+  for (const guest of [a, b])
+    await expect(guest.getByRole('status')).toContainText('Čekáme na hostitele')
+  await host.goto(invite)
+  for (const p of players) {
+    await expect(p.getByTestId('board')).toBeVisible()
+    await expect(p.locator('.pause')).toHaveCount(0)
+    await expect(p.locator('.seat.active strong')).toHaveText(turn)
+    await expect(p.locator('.market .property-rank')).toHaveText(cards)
+  }
+  await move(players, 'pass')
+  const newcomer = await person()
+  await join(newcomer, code, 'Eva')
+  await expect(newcomer.getByRole('alert')).toContainText('Partie už běží')
+  await leave(host)
+  for (const p of [a, b]) await expect(p.getByRole('alert')).toHaveText(/Hostitel ukončil/)
+})
+
+test('replace an absent guest after one minute and refuse the old ticket', async ({ person }) => {
+  const players = await Promise.all([person(), person(), person({ relay: true })])
+  const [host, , guest] = players
+  await humanRoom(players)
+  await start(players)
+  const invite = guest.url()
+  await guest.goto('about:blank')
+  const pause = host.locator('.pause')
+  await expect(pause).toBeVisible()
+  await expect(pause.getByText('Nahradit do konce hry')).toHaveCount(0)
+  await host.clock.setFixedTime(new Date(Date.now() + 61_000))
+  await pause.getByText('Nahradit do konce hry').click()
+  await expect(pause).toBeHidden()
+  await guest.goto(invite)
+  await expect(guest.getByRole('alert')).toContainText('Platnost připojení vypršela')
+  await expect(host.getByTestId('board')).toHaveAttribute('data-phase', 'buy')
+})
+
+test('menu shortcut and manual code restore the same seats without exposing a token', async ({
+  person,
+}) => {
+  const players = await Promise.all([
+    person({ screen: 'compact' }),
+    person(),
+    person({ relay: true }),
+  ])
+  const [host, a, b] = players
+  const code = await humanRoom(players)
+  await start(players)
+  await host.goto('about:blank')
+  await expect(a.getByRole('status')).toContainText('Čekáme na hostitele')
+  await host.goto('/')
+  await expect(host.getByTestId('resume')).toContainText(code)
+  await host.getByTestId('resume').click()
+  await expect(host.getByTestId('board')).toHaveAttribute('data-seat', '0')
+  await expect(host.locator('.pause')).toHaveCount(0)
+  await b.goto('about:blank')
+  await expect(host.locator('.pause')).toBeVisible()
+  await join(b, code, 'Ondra', false)
+  await expect(b.getByTestId('board')).toHaveAttribute('data-seat', '2')
+  expect(new URL(b.url()).hash).toBe('#room/' + code)
+  await expect(host.locator('.pause')).toHaveCount(0)
+  await leave(host)
+  await expect(host.getByTestId('resume')).toHaveCount(0)
+})
+
+test('a guest can leave the lobby, a host can free seats and cap a table at six', async ({
+  person,
+}) => {
+  const host = await person()
+  const guest = await person()
+  const code = await create(host)
+  await expect(host.getByTestId('start')).toBeDisabled()
+  await join(guest, code, 'Nela')
+  await expect(host.getByTestId('lobby-player')).toHaveCount(2)
+  await leave(guest)
+  await expect(host.getByTestId('lobby-player')).toHaveCount(1)
+  for (let i = 0; i < 5; i++) await host.getByTestId('add-bot').click()
+  await expect(host.getByTestId('add-bot')).toHaveCount(0)
+  await join(guest, code, 'Nela')
+  await expect(guest.getByRole('alert')).toContainText('není místo')
+  await host.getByRole('button', { name: 'Odebrat Max' }).click()
+  await join(guest, code, 'Nela', false)
+  await expect(guest.getByTestId('lobby-player')).toHaveCount(6)
+  await host.getByRole('button', { name: 'Odebrat Nela' }).click()
+  await expect(guest.getByRole('alert')).toContainText('Tvoje místo už není dostupné')
+})

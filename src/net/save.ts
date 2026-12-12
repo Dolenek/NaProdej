@@ -1,6 +1,7 @@
 import type { Table } from '../game/table'
 import type { Profile, Ticket } from './protocol'
 import { VERSION } from './protocol'
+import { HOST, HOST_WAIT } from './constants'
 
 interface Save {
   version: number
@@ -61,6 +62,25 @@ export function remember(key: string, value: string) {
   } catch {
     /* settings remain in memory */
   }
+}
+
+// Only a room code and timestamp go in the menu shortcut. Tickets stay in IndexedDB.
+export function markRecent(code: string) {
+  remember('recent', code + '/' + Date.now())
+}
+
+export function forgetRecent(code: string) {
+  if (preference('recent').split('/')[0] === code) remember('recent', '')
+}
+
+export async function recentTable() {
+  const [code, seen] = preference('recent').split('/')
+  if (!code) return ''
+  const save = await loadSave(code).catch(() => undefined)
+  if (!save) return ''
+  if (code === 'solo' && save.table?.game) return code
+  const lifetime = save.ticket?.id === HOST ? HOST_WAIT : 24 * 60 * 60 * 1000
+  return save.ticket?.code === code && Date.now() - Number(seen) < lifetime ? code : ''
 }
 
 export function locationCode() {

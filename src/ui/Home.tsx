@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,12 +9,14 @@ import {
   DoorOpen,
   Pencil,
   Plus,
+  RotateCcw,
   Users,
 } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { Mode } from '../game/engine'
 import { defaultProfile, session } from '../net/session'
 import { identity } from '../net/protocol'
+import { recentTable } from '../net/save'
 import { Brand } from './Brand'
 import { Avatar, PropertyCard } from './Illustrations'
 import { Dialog, Variant } from './Common'
@@ -29,6 +31,10 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
   const [mode, setMode] = useState<Mode>('classic')
   const [avatars, showAvatars] = useState(false)
   const [invalid, setInvalid] = useState(false)
+  const [recent, setRecent] = useState('')
+  useEffect(() => {
+    void recentTable().then(setRecent)
+  }, [])
   const suggested = t('Hráč', 'Player') + ' ' + (profile.avatar + 1)
   const enter = (action: 'create' | 'join' | 'solo') => {
     const current = { ...profile, name: profile.name.trim() || suggested }
@@ -153,6 +159,19 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
           )}
           {page === 'main' ? (
             <>
+              {recent && (
+                <button
+                  type="button"
+                  className="btn resume"
+                  data-testid="resume"
+                  onClick={() => void session.resume(recent)}
+                >
+                  <RotateCcw />
+                  {recent === 'solo'
+                    ? t('Pokračovat proti počítači', 'Resume solo game')
+                    : t('Zpět ke stolu ', 'Rejoin table ') + recent}
+                </button>
+              )}
               <div className="rule-line" />
               <button className="btn primary" data-testid="create">
                 <Plus />

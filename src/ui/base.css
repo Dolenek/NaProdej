@@ -228,6 +228,15 @@ h3 {
 .btn.secondary {
   background: var(--paper);
 }
+.btn.resume {
+  background: var(--gold);
+}
+.entry:has(.resume) form {
+  gap: 12px;
+}
+.entry:has(.resume) .rule-line {
+  margin: 0;
+}
 .btn:disabled,
 .icon-btn:disabled {
   opacity: 0.5;
@@ -820,6 +829,12 @@ dialog::backdrop {
   }
 }
 @media (max-width: 740px) and (max-height: 740px) {
+  .landing:has(.resume) .fan {
+    display: none;
+  }
+  .landing:has(.resume) .intro-meta {
+    margin-bottom: 15px;
+  }
   .entry {
     padding: 22px;
   }
