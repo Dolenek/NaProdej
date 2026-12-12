@@ -727,7 +727,7 @@ dialog::backdrop {
     padding-top: 16px;
   }
   .toolbar .brand {
-    width: 102px;
+    width: clamp(72px, calc(100vw - 245px), 102px);
   }
   .toolbar nav {
     gap: 7px;
@@ -882,6 +882,12 @@ dialog::backdrop {
   }
   .intro-meta {
     margin-bottom: 18px;
+  }
+  .landing:not(.main) .box-art {
+    display: none;
+  }
+  .entry {
+    padding: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

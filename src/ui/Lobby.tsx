@@ -69,13 +69,10 @@ export function Lobby({ view, routes }: { view: TableView; routes: Record<string
         <Variant value={mode} onChange={host ? (value) => session.setMode(value) : undefined} />
         <p className="help host-info">
           {host
-            ? t(
-                'Jsi hostitel. Nech tuto stránku otevřenou po celou hru.',
-                'You are hosting. Keep this page open while playing.',
-              )
+            ? t('Jsi hostitel. Nech stránku otevřenou.', 'You’re hosting. Keep this page open.')
             : t(
-                'Hru řídí prohlížeč hostitele. Hraj s lidmi, kterým věříš.',
-                'The host’s browser runs the game. Play with people you trust.',
+                'Hru řídí hostitel. Hraj s lidmi, kterým věříš.',
+                'The host runs the game. Play with friends you trust.',
               )}
         </p>
       </section>

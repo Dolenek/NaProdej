@@ -1,4 +1,21 @@
-import { expect, fits, leave, test } from './people'
+import { create, expect, fits, leave, test } from './people'
+
+test('a full lobby keeps the host controls on screen on small phones', async ({ person }) => {
+  const host = await person({ screen: 'compact' })
+  await create(host)
+  for (let i = 0; i < 5; i++) await host.getByTestId('add-bot').click()
+  await expect(host.getByTestId('start')).toBeEnabled()
+  for (const viewport of [
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+  ]) {
+    await host.setViewportSize(viewport)
+    await fits(host)
+    await host.locator('.language').click()
+    await fits(host)
+  }
+})
 
 test('all estates, language, rules, avatar picker and local preferences', async ({ person }) => {
   const p = await person({ screen: 'compact' })
