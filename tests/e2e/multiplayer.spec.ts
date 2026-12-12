@@ -1,0 +1,129 @@
+import type { Page } from '@playwright/test'
+import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
+
+function usage(pages: Page[]) {
+  // Count each direction at every client. A forwarded message is counted once
+  // on the server's input and once on its output. No HTTP, TCP or TLS headers.
+  const bytes = { control: 0, relay: 0 }
+  const record = ({ payload }: { payload: string | Buffer }) => {
+    const route = JSON.parse(payload.toString()).route
+    bytes[route === 'relay' ? 'relay' : 'control'] += Buffer.byteLength(payload)
+  }
+  for (const p of pages)
+    p.on('websocket', (ws) => {
+      if (!ws.url().endsWith('/socket')) return
+      ws.on('framesent', record)
+      ws.on('framereceived', record)
+    })
+  return bytes
+}
+
+const games = [
+  { size: 3, mode: 'classic', route: 'direct', rounds: 10, cards: 30 },
+  { size: 3, mode: 'classic', route: 'relay', rounds: 10, cards: 30 },
+  { size: 4, mode: 'classic', route: 'mixed', rounds: 7, cards: 28 },
+  { size: 5, mode: 'shortage', route: 'mixed', rounds: 7, cards: 28 },
+  { size: 6, mode: 'shortage', route: 'direct', rounds: 6, cards: 30 },
+] as const
+
+for (const { size, mode, route, rounds, cards } of games) {
+  test(size + ' seats · ' + mode + ' · ' + route, async ({ person }, info) => {
+    const screens = ['desktop', 'compact', 'phone', 'tablet', 'desktop', 'phone'] as const
+    const players = await Promise.all(
+      screens.slice(0, size).map((screen, i) =>
+        person({
+          screen,
+          relay: route === 'relay' || (route === 'mixed' && i === 1),
+        }),
+      ),
+    )
+    const host = players[0]
+    const bytes = usage(players)
+    await humanRoom(players, mode)
+    const relays = route === 'relay' ? size - 1 : route === 'mixed' ? 1 : 0
+    await expect(host.locator('[data-route=relay]')).toHaveCount(relays)
+    await expect(host.locator('[data-route=direct]')).toHaveCount(size - relays - 1)
+    await start(players)
+    const seen = new Set<number>()
+    for (let i = 1; i <= rounds; i++) {
+      const market = host.getByTestId('market').locator('[data-home]')
+      await expect(market).toHaveCount(size - (mode === 'shortage' ? 1 : 0))
+      const ranks = await market.evaluateAll((els) =>
+        els.map((el) => Number(el.getAttribute('data-home'))),
+      )
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+      ranks.forEach((n) => seen.add(n))
+      if (i === 1) {
+        const opener = await currentPlayer(players)
+        await opener.locator('.stepper button').last().click()
+        await expect(opener.locator('output')).toContainText('2')
+        await move(players, 'bid')
+        await move(players, 'bid')
+        await Promise.all(players.map(fits))
+      }
+      for (let j = 1; j < size; j++) await move(players, 'pass')
+      await expect(host.getByTestId('reveal').locator('.trade')).toHaveCount(size)
+      if (i === 1) await Promise.all(players.map(fits))
+      await advance(host)
+    }
+    expect(seen.size).toBe(cards)
+    let sales = 0
+    let sold = 0
+    while ((await host.getByTestId('board').getAttribute('data-phase')) === 'sell') {
+      sales++
+      expect(sales).toBeLessThanOrEqual(rounds)
+      await Promise.all(
+        players.map((p) =>
+          expect(p.locator('[data-phase=sell]')).toHaveAttribute('data-round', String(sales)),
+        ),
+      )
+      if (!(await host.getByTestId('reveal').count())) {
+        const sellers = (
+          await Promise.all(
+            players.map(async (p) => ((await p.getByTestId('hand-card').count()) ? p : null)),
+          )
+        ).filter((p): p is Page => !!p)
+        expect(sellers.length).toBeGreaterThanOrEqual(2)
+        await expect(host.getByTestId('market').locator('[data-check]')).toHaveCount(sellers.length)
+        await Promise.all(
+          sellers.map(async (p) => {
+            await expect(p.getByTestId('sell')).toBeDisabled()
+            await p.getByTestId('hand-card').first().click()
+          }),
+        )
+        if (sales === 1) {
+          await Promise.all(players.map(fits))
+          await sellers[0].getByTestId('hand-card').last().click()
+          await sellers[0].getByTestId('sell').click()
+          await expect(sellers[0].getByTestId('hand-card').first()).toBeDisabled()
+          await expect(sellers[1].locator('.seat .lucide-circle-check')).toHaveCount(1)
+          await expect(sellers[1].getByTestId('reveal')).toHaveCount(0)
+        }
+        // Confirm on different connections in the same round, with stale revisions.
+        await Promise.all(
+          sellers.slice(sales === 1 ? 1 : 0).map((p) => p.getByTestId('sell').click()),
+        )
+      }
+      await expect(host.getByTestId('reveal')).toBeVisible()
+      sold += await host.getByTestId('reveal').locator('[data-home]').count()
+      await advance(host)
+    }
+    expect(sold).toBe(cards)
+    await Promise.all(players.map((p) => expect(p.getByTestId('score')).toHaveCount(size)))
+    const rows = await host.getByTestId('score').allTextContents()
+    for (const p of players.slice(1))
+      expect(await p.getByTestId('score').allTextContents()).toEqual(rows)
+    await Promise.all(players.map(fits))
+    if (route === 'direct') expect(bytes.relay).toBe(0)
+    else expect(bytes.relay).toBeGreaterThan(0)
+    console.log(info.title, bytes)
+    await info.attach('WebSocket payload (bytes)', {
+      body: JSON.stringify(bytes),
+      contentType: 'application/json',
+    })
+    await host.getByTestId('rematch').click()
+    await Promise.all(
+      players.map((p) => expect(p.getByTestId('board')).toHaveAttribute('data-phase', 'buy')),
+    )
+  })
+}

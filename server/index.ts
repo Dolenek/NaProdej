@@ -16,4 +16,4 @@ server.on('upgrade', (request, socket) => {
 })
 attachRooms(server)
 const port = Number(process.env.PORT ?? 3000)
-server.listen(port, () => console.log('NaProdej · port', port))
+server.listen(port, process.env.BIND_ADDRESS, () => console.log('NaProdej · port', port))

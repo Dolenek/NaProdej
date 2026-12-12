@@ -627,6 +627,28 @@
 .exit-content {
   font-weight: 550;
 }
+@media (min-width: 741px) and (max-height: 920px) {
+  .results {
+    padding-block: 22px;
+  }
+  .results > svg {
+    width: 40px;
+    height: 40px;
+  }
+  .results h2 {
+    margin-bottom: 14px;
+  }
+  .results .avatar {
+    width: 32px;
+  }
+  .results th,
+  .results td {
+    padding-block: 5px;
+  }
+  .result-actions {
+    margin-top: 16px;
+  }
+}
 @media (min-width: 741px) and (max-height: 800px) {
   .at-table .toolbar {
     padding-block: 8px;
@@ -779,10 +801,9 @@
   .market {
     flex-wrap: wrap;
     gap: 10px 7px;
-  }
-  .market {
     --card-width: min(19svh, 152px);
     --columns: 3;
+    max-width: calc((var(--card-width) + 7px) * var(--columns) - 7px);
   }
   .market:is(.count-4, .count-5, .count-6) {
     --card-width: min(14svh, 138px);
@@ -799,9 +820,6 @@
   .market > div,
   .market.reveal > div {
     flex: 0 0 min(calc((100% + 7px) / var(--columns) - 7px), var(--card-width));
-  }
-  .market {
-    max-width: calc((var(--card-width) + 7px) * var(--columns) - 7px);
   }
   .market.reveal .trade {
     gap: 6px;
@@ -948,6 +966,20 @@
   }
 }
 @media (max-width: 740px) and (max-height: 740px) {
+  .results > svg {
+    width: 36px;
+    height: 36px;
+  }
+  .results h2 {
+    margin-bottom: 14px;
+  }
+  .results th,
+  .results td {
+    padding-block: 7px;
+  }
+  .result-actions {
+    margin-top: 14px;
+  }
   .board {
     gap: 10px;
   }

@@ -1,0 +1,103 @@
+import { expect, fits, leave, test } from './people'
+
+test('all estates, language, rules, avatar picker and local preferences', async ({ person }) => {
+  const p = await person({ screen: 'compact' })
+  await p.goto('/')
+  await fits(p)
+  const sizes = await p.evaluate(async () => {
+    return Promise.all(
+      Array.from({ length: 30 }, async (_, i) => {
+        const img = new Image()
+        img.src = '/art/' + (i + 1) + '.webp'
+        await img.decode()
+        return [img.naturalWidth, img.naturalHeight]
+      }),
+    )
+  })
+  expect(sizes.every(([w, h]) => w === 480 && h === 480)).toBe(true)
+  await p.getByRole('button', { name: 'Switch to English' }).click()
+  await expect(p.locator('html')).toHaveAttribute('lang', 'en')
+  await p.getByRole('button', { name: 'Mute' }).click()
+  await p.getByRole('button', { name: 'How to play' }).click()
+  const rules = p.getByRole('dialog')
+  await expect(rules).toContainText('One short')
+  const book = rules.locator('article')
+  expect(
+    await book.evaluate(
+      (el) => el.scrollHeight > el.clientHeight && el.scrollWidth === el.clientWidth,
+    ),
+  ).toBe(true)
+  await p.keyboard.press('Escape')
+  await expect(rules).toHaveCount(0)
+  await p.getByRole('button', { name: 'Change avatar' }).click()
+  await p.getByRole('button', { name: 'Avatar 4' }).click()
+  await p.getByRole('button', { name: 'Random nickname' }).click()
+  expect(await p.locator('#nickname').inputValue()).toBeTruthy()
+  await p.locator('#nickname').fill('Nela')
+  await p.getByTestId('join-menu').click()
+  await p.locator('#code').fill('1 x 2')
+  await expect(p.locator('#code')).toHaveValue('12')
+  await expect(p.getByTestId('join')).toBeDisabled()
+  await p.getByRole('button', { name: 'Back', exact: true }).click()
+  await p.getByTestId('solo-menu').click()
+  await p.getByRole('button', { name: '6', exact: true }).click()
+  await p.locator('.variant button').last().click()
+  await fits(p)
+  await p.getByTestId('solo').click()
+  await expect(p.locator('.seat')).toHaveCount(6)
+  await leave(p)
+  await p.reload()
+  await expect(p.getByRole('button', { name: 'Unmute' })).toBeVisible()
+  await expect(p.locator('#nickname')).toHaveValue('Nela')
+  await expect(p.locator('html')).toHaveAttribute('lang', 'en')
+  expect(await p.evaluate(() => localStorage.getItem('naprodej.avatar'))).toBe('3')
+})
+
+test('solo play stays local, survives reload and finishes against bots', async ({ person }) => {
+  const p = await person({ screen: 'phone' })
+  let sockets = 0
+  p.on('websocket', () => sockets++)
+  // Speed up the bots' thinking time, leaving the game and UI unmodified.
+  await p.addInitScript(() => {
+    const schedule = window.setTimeout.bind(window)
+    Object.defineProperty(window, 'setTimeout', {
+      value: (fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+        schedule(fn, ms === 750 || ms === 450 ? 80 : ms, ...args),
+    })
+  })
+  await p.goto('/')
+  await p.locator('#nickname').fill('Martin')
+  await p.getByTestId('solo-menu').click()
+  await p.getByTestId('solo').click()
+  await expect(p.getByTestId('board')).toHaveAttribute('data-phase', 'buy')
+  await p.getByTestId('auction').waitFor()
+  await p.getByTestId('wallet').click()
+  await expect(p.getByRole('dialog')).toContainText('Volné peníze')
+  await p.keyboard.press('Escape')
+  const ranks = await p.locator('.market .property-rank').allTextContents()
+  await p.reload()
+  await expect(p.locator('.market .property-rank')).toHaveText(ranks)
+  await expect(p.getByTestId('auction')).toBeVisible()
+  for (let i = 0; i < 80; i++) {
+    const step = p
+      .locator(
+        '[data-testid=pass], [data-testid=advance], [data-testid=hand-card]:enabled, [data-testid=results]',
+      )
+      .first()
+    await step.waitFor()
+    const next = await step.getAttribute('data-testid')
+    if (next === 'results') break
+    if (next === 'hand-card') {
+      await step.click()
+      await p.getByTestId('sell').click()
+    } else await step.click()
+  }
+  await expect(p.getByTestId('score')).toHaveCount(3)
+  await p.locator('.result-history').click()
+  await expect(p.locator('.history-list section')).toHaveCount(20)
+  await p.keyboard.press('Escape')
+  await p.getByTestId('rematch').click()
+  await expect(p.getByTestId('board')).toHaveAttribute('data-phase', 'buy')
+  await leave(p)
+  expect(sockets).toBe(0)
+})
