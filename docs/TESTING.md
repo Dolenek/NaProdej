@@ -21,8 +21,8 @@ On Linux the browser also needs its system libraries. A machine provisioned for 
 | [Simulations](../tests/simulation.test.ts)                            | 1,250 seeded games per combination of 3–6 seats and two variants, including checks for card and money conservation                 |
 | [Table](../tests/table.test.ts) · [Updates](../tests/updates.test.ts) | Seat ownership, stale messages, simultaneous choices, private views and recovery from missing updates                              |
 | [Room service](../tests/rooms.test.ts)                                | Ticket checks, room boundaries, capacity, host recovery, expiry and updates sent to all five guests at once                        |
-| [Interface](../tests/e2e/interface.spec.ts)                           | Mobile layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch                           |
-| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                       | Six complete multiplayer scenarios with separate browser profiles, direct links, relayed links and mixed rooms                     |
+| [Interface](../tests/e2e/interface.spec.ts)                           | Portrait and landscape layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch           |
+| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                       | Six full matches in separate browser profiles, rotation during play, card and price visibility, direct, relayed and mixed rooms    |
 | [Recovery](../tests/e2e/resilience.spec.ts)                           | Direct channel loss, guest and host restoration, room codes, in-page invitations and permanent bot substitution                    |
 
 `npm run check` runs Vitest, type checks the project and builds both the client and the production server. The room tests open temporary loopback ports. `npm run test:e2e` builds the project and starts a fresh server on `127.0.0.1:4183` with external STUN disabled. Each player gets a separate browser context, including its own IndexedDB database.

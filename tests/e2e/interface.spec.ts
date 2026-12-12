@@ -9,12 +9,34 @@ test('a full lobby keeps the host controls on screen on small phones', async ({ 
     { width: 360, height: 640 },
     { width: 390, height: 844 },
     { width: 320, height: 568 },
+    { width: 568, height: 320 },
+    { width: 640, height: 360 },
+    { width: 844, height: 390 },
   ]) {
     await host.setViewportSize(viewport)
     await fits(host)
     await host.locator('.language').click()
     await fits(host)
   }
+})
+
+test('phone landscape keeps the menu, invite and solo controls in view', async ({ person }) => {
+  const p = await person()
+  await p.setViewportSize({ width: 568, height: 320 })
+  await p.goto('/')
+  await fits(p)
+  await p.getByTestId('join-menu').click()
+  await fits(p)
+  await p.getByRole('button', { name: 'Zpět', exact: true }).click()
+  await p.getByTestId('solo-menu').click()
+  await p.locator('.variant button').last().click()
+  await fits(p)
+  await p.locator('.language').click()
+  await fits(p)
+  await p.getByRole('button', { name: 'Back', exact: true }).click()
+  await p.getByTestId('create').click()
+  await expect(p.getByTestId('start')).toBeDisabled()
+  await fits(p)
 })
 
 test('all estates, language, rules, avatar picker and local preferences', async ({ person }) => {
