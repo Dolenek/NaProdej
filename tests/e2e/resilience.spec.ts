@@ -74,6 +74,8 @@ test('replace an absent guest after one minute and refuse the old ticket', async
   await expect(pause.getByText('Nahradit do konce hry')).toHaveCount(0)
   await host.clock.setFixedTime(new Date(Date.now() + 61_000))
   await pause.getByText('Nahradit do konce hry').click()
+  await expect(host.getByRole('dialog')).toContainText('už se do této partie nevrátí')
+  await host.getByTestId('confirm-pause').click()
   await expect(pause).toBeHidden()
   await guest.goto(invite)
   await expect(guest.getByRole('alert')).toContainText('Platnost připojení vypršela')

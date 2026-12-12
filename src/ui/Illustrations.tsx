@@ -87,7 +87,7 @@ export function Avatar({ index, bot = false }: { index: number; bot?: boolean })
   )
 }
 
-export function PropertyCard({ value }: { value: number }) {
+export function PropertyCard({ value, locked = false }: { value: number; locked?: boolean }) {
   const { t } = useText()
   const label = t(...estateNames[value - 1])
   return (
@@ -95,7 +95,46 @@ export function PropertyCard({ value }: { value: number }) {
       <img alt="" draggable="false" width={480} height={480} src={'/art/' + value + '.webp'} />
       <strong className="property-rank">{value}</strong>
       <span className="property-label">{label}</span>
+      {locked && (
+        <span className="card-back" aria-hidden="true">
+          <svg
+            viewBox="0 0 100 100"
+            fill="none"
+            stroke="currentColor"
+            strokeLinejoin="round"
+            strokeWidth="3"
+          >
+            <path d="M50 3 97 50 50 97 3 50Z" fill="#114456" />
+            <path d="M50 10 90 50 50 90 10 50Z" strokeWidth="1.5" />
+            <path d="M31 49v16h38V49L50 35Z" fill="#fff5d5" stroke="none" />
+            <path d="M23 51 50 28 62 38v-6h6v11l9 8" stroke="#ffbf3e" strokeWidth="6" />
+            <circle cx="50" cy="50" r="5" fill="#114456" stroke="none" />
+            <path d="M50 50v12" stroke="#114456" strokeWidth="5" />
+            <path d="M44 76h12m-5-3v6" strokeWidth="2" />
+          </svg>
+        </span>
+      )}
     </span>
+  )
+}
+
+export function Bills({ count }: { count: number }) {
+  const { money } = useText()
+  return (
+    <div className="bills" aria-hidden="true">
+      <span className="bill">
+        <svg viewBox="0 0 50 50" fill="currentColor">
+          <circle cx="25" cy="25" r="23" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path
+            d="M12 38h26v-2H12Zm2-4h22V20l-11-8-11 8Zm4-2v-8h3v8Zm6 0v-8h3v8Zm6 0v-8h3v8Z"
+            fillRule="evenodd"
+          />
+          <path d="M10 22 25 10 40 22M14 34h22" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+        {money(1)}
+      </span>
+      × {count}
+    </div>
   )
 }
 

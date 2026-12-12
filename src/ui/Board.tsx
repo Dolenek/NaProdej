@@ -24,7 +24,7 @@ import { GUEST_WAIT, paused } from '../game/table'
 import type { Player, TableView } from '../game/table'
 import { session } from '../net/session'
 import { Dialog } from './Common'
-import { Avatar, Cheque, PropertyCard } from './Illustrations'
+import { Avatar, Bills, Cheque, PropertyCard } from './Illustrations'
 import { useText } from './language'
 import { chime } from './sound'
 import './board.css'
@@ -123,8 +123,8 @@ export function Board(props: BoardProps) {
                       ? t('Tvá volba je zamčená.', 'Your selection is locked.')
                       : self.hand.length
                         ? t(
-                            'Nejvyšší dům získá nejvyšší šek.',
-                            'The highest property wins the biggest check.',
+                            'Nejvyšší číslo získá nejvyšší šek.',
+                            'The highest number wins the biggest check.',
                           )
                         : t('Všechny tvé domy jsou prodané.', 'You have sold all your properties.')}
                 </p>
@@ -161,7 +161,7 @@ export function Board(props: BoardProps) {
             )}
           </section>
 
-          <div className="dock">
+          <div className="dock" inert={waiting}>
             <div className="pocket">
               <button
                 onClick={() => open('wallet')}
@@ -257,6 +257,30 @@ function Seat({
   const buying = game.phase === 'buy'
   const active = buying && game.turn === index && !game.between
   const offline = player.offlineSince !== null
+  let indicator
+  let status: string | number
+  let detail: string | undefined
+  if (offline) {
+    indicator = <WifiOff />
+    status = 'Offline'
+  } else if (buying) {
+    if (p.award === null)
+      status = p.bid ? money(p.bid) : active ? t('Na tahu', 'Bidding') : t('Čeká', 'Waiting')
+    else if (p.award === 0) status = t('Bez domu', 'No house')
+    else {
+      indicator = <House />
+      status = p.award
+      detail = t('Dům č. ', 'Property ') + status
+    }
+  } else if (!p.count) status = t('Prodáno', 'Sold out')
+  else if (p.ready) {
+    indicator = <CircleCheck />
+    status = t('Vybráno', 'Ready')
+  } else {
+    indicator = <House />
+    status = p.count
+    detail = t('Počet domů v ruce · ', 'Properties in hand · ') + status
+  }
   return (
     <div
       className={
@@ -269,41 +293,9 @@ function Seat({
           <strong>{player.name}</strong>
           {me && <small>{t('ty', 'you')}</small>}
         </span>
-        <span className="seat-status">
-          {offline ? (
-            <>
-              <WifiOff />
-              Offline
-            </>
-          ) : buying ? (
-            p.award === null ? (
-              p.bid ? (
-                <>{money(p.bid)}</>
-              ) : active ? (
-                t('Na tahu', 'Bidding')
-              ) : (
-                t('Čeká', 'Waiting')
-              )
-            ) : p.award === 0 ? (
-              t('Bez domu', 'No house')
-            ) : (
-              <>
-                <House /> {p.award}
-              </>
-            )
-          ) : p.count === 0 ? (
-            t('Prodáno', 'Sold out')
-          ) : p.ready ? (
-            <>
-              <CircleCheck />
-              {t('Připraveno', 'Ready')}
-            </>
-          ) : (
-            <>
-              <House />
-              {p.count}
-            </>
-          )}
+        <span className="seat-status" title={detail}>
+          {indicator}
+          <span>{status}</span>
         </span>
       </div>
     </div>
@@ -403,16 +395,18 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
               t(' · zbude ', ' · left ') +
               money(max - offer)}
         </span>
-        <span>
-          {t('Odstoupení', 'Passing')} ·{' '}
-          {getsNothing ? t('bez domu', 'no property') : t('dům č. ', 'property ') + game.market[0]}
-          {mine.bid > 0
-            ? ' · ' +
-              t('zaplatíš ', 'cost ') +
-              money(cost) +
-              t(', zpět ', ', refund ') +
-              money(returned)
-            : t(' zdarma', ' for free')}
+        <span data-testid="pass-info">
+          {getsNothing
+            ? t('Odstoupíš bez domu', 'Pass without a property') +
+              (mine.bid ? t(' · vrátí se ti ', ' · full refund ') + money(returned) : '')
+            : t('Odstoupení · dům č. ', 'Passing · property ') +
+              game.market[0] +
+              (mine.bid > 0
+                ? t(' · zaplatíš ', ' · cost ') +
+                  money(cost) +
+                  t(', zpět ', ', refund ') +
+                  money(returned)
+                : t(' zdarma', ' for free'))}
         </span>
       </div>
     </section>
@@ -447,7 +441,7 @@ function Sale({ game, pending }: { game: GameView; pending: boolean }) {
             data-testid="hand-card"
             onClick={() => select(value)}
           >
-            <PropertyCard value={value} />
+            <PropertyCard value={value} locked={chosen === value} />
             {active === value && (
               <span className="chosen-mark">{chosen ? <LockKeyhole /> : <Check />}</span>
             )}
@@ -511,22 +505,35 @@ function WalletView({ game, available }: { game: GameView; available: number }) 
   const { hand, checks, cash } = game.self
   return (
     <div className="wallet-view">
-      <h3>
-        {t('Volné peníze', 'Available cash')} · {money(available)}
-      </h3>
-      {cash > available && (
-        <p>
-          {t('V dražbě', 'Committed')} · {money(cash - available)}
-        </p>
-      )}
+      <div className="wallet-balance">
+        <div>
+          <h3>
+            {t('Volné peníze', 'Available cash')} · {money(available)}
+          </h3>
+          {cash > available && (
+            <p>
+              {t('V dražbě', 'Committed')} · {money(cash - available)}
+            </p>
+          )}
+        </div>
+        <Bills count={available} />
+      </div>
       <h3>
         {t('Nemovitosti', 'Properties')} · {hand.length}
       </h3>
-      <div className="collection">
-        {hand.map((n) => (
-          <PropertyCard key={n} value={n} />
-        ))}
-      </div>
+      {hand.length ? (
+        <div className="collection">
+          {hand.map((n) => (
+            <PropertyCard key={n} value={n} />
+          ))}
+        </div>
+      ) : (
+        <p className="help">
+          {game.phase === 'buy'
+            ? t('Tady uvidíš domy, které vydražíš.', 'The properties you buy will appear here.')
+            : t('Žádné domy k prodeji.', 'No properties left to sell.')}
+        </p>
+      )}
       {checks.length > 0 && (
         <>
           <h3>
@@ -579,6 +586,8 @@ function Results({ view, game }: BoardProps) {
   const { t, money } = useText()
   const winners = game.standings!.filter((p) => p.rank === 1)
   const solo = view.code === 'solo'
+  const ready = view.players.filter((p) => !p.id.startsWith('stand-in-'))
+  const canRematch = ready.length >= 3 && !paused(view)
   return (
     <section className="results paper" data-testid="results">
       <Trophy size={52} fill="var(--gold)" />
@@ -623,16 +632,18 @@ function Results({ view, game }: BoardProps) {
       <div className="result-actions">
         {view.seat === 0 ? (
           <>
+            {canRematch && (
+              <button
+                className="btn primary"
+                data-testid="rematch"
+                onClick={() => session.lobby(true)}
+              >
+                <RotateCcw />
+                {t('Odveta', 'Rematch')}
+              </button>
+            )}
             <button
-              className="btn primary"
-              data-testid="rematch"
-              onClick={() => session.lobby(true)}
-            >
-              <RotateCcw />
-              {t('Odveta', 'Rematch')}
-            </button>
-            <button
-              className="btn secondary"
+              className={canRematch ? 'btn secondary' : 'btn primary'}
               onClick={() => (solo ? session.leave() : session.lobby())}
             >
               {solo ? t('Hlavní menu', 'Main menu') : t('Zpět do místnosti', 'Back to room')}
@@ -654,6 +665,9 @@ function Results({ view, game }: BoardProps) {
 function Pause({ view }: { view: TableView }) {
   const { t } = useText()
   const [now, setNow] = useState(Date.now())
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const missing = view.players.filter((p) => p.offlineSince !== null)
+  const absent = missing.find((p) => p.id === confirm)
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(interval)
@@ -663,37 +677,77 @@ function Pause({ view }: { view: TableView }) {
       <div className="paper loading">
         <WifiOff size={36} />
         <h2>{t('Hra je pozastavená', 'Game paused')}</h2>
-        {view.players
-          .filter((p) => p.offlineSince !== null)
-          .map((p) => {
-            const remaining = Math.max(0, Math.ceil((p.offlineSince! + GUEST_WAIT - now) / 1000))
-            return (
-              <div key={p.id}>
-                <p>
-                  {t('Čekáme na hráče ', 'Waiting for ')}
-                  <b>{p.name}</b>
-                </p>
-                {view.seat === 0 &&
-                  (remaining ? (
-                    <p className="help">
-                      {t('Možnost záskoku za ', 'Bot available in ')}
-                      {remaining} s
-                    </p>
-                  ) : (
-                    <button className="btn navy" onClick={() => session.remove(p.id)}>
-                      <Bot />
-                      {t('Nahradit do konce hry', 'Replace until game ends')}
-                    </button>
-                  ))}
-              </div>
-            )
-          })}
+        {missing.map((p) => {
+          const remaining = Math.max(0, Math.ceil((p.offlineSince! + GUEST_WAIT - now) / 1000))
+          return (
+            <div key={p.id}>
+              <p>
+                {t('Čekáme na hráče ', 'Waiting for ')}
+                <b>{p.name}</b>
+              </p>
+              {view.seat === 0 &&
+                (remaining ? (
+                  <p className="help">
+                    {t('Možnost záskoku za ', 'Bot available in ')}
+                    {remaining} s
+                  </p>
+                ) : (
+                  <button className="btn navy" onClick={() => setConfirm(p.id)}>
+                    <Bot />
+                    {t('Nahradit do konce hry', 'Replace until game ends')}
+                  </button>
+                ))}
+            </div>
+          )
+        })}
         {view.seat === 0 && (
-          <button className="plain-text" onClick={() => session.lobby()}>
+          <button className="plain-text" onClick={() => setConfirm('end')}>
             {t('Ukončit partii a vrátit se do místnosti', 'End game and return to room')}
           </button>
         )}
       </div>
+      {(confirm === 'end' || absent) && (
+        <Dialog
+          title={
+            absent
+              ? t('Předat místo botovi?', 'Let a bot take over?')
+              : t('Ukončit partii?', 'End this game?')
+          }
+          close={() => setConfirm(null)}
+        >
+          <div className="exit-content">
+            <p>
+              {absent
+                ? t('Místo hráče ', 'A bot will play for ') +
+                  absent.name +
+                  t(
+                    ' převezme bot. Hráč už se do této partie nevrátí.',
+                    ' for the rest of the game. They cannot rejoin this match.',
+                  )
+                : t(
+                    'Všichni se vrátíte do místnosti. Rozehranou partii už nepůjde obnovit.',
+                    'Everyone will return to the room. Progress in this game will be lost.',
+                  )}
+            </p>
+            <div className="confirm-row">
+              <button className="btn secondary" onClick={() => setConfirm(null)}>
+                {t('Zrušit', 'Cancel')}
+              </button>
+              <button
+                className="btn primary"
+                data-testid="confirm-pause"
+                onClick={() => {
+                  if (absent) session.remove(absent.id)
+                  else session.lobby()
+                  setConfirm(null)
+                }}
+              >
+                {absent ? t('Nahradit', 'Replace') : t('Ukončit', 'End game')}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

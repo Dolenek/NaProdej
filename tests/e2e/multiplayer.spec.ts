@@ -56,6 +56,9 @@ for (const { size, mode, route, rounds, cards } of games) {
       ranks.forEach((n) => seen.add(n))
       if (i === 1) {
         const opener = await currentPlayer(players)
+        if (mode === 'shortage') {
+          await expect(opener.getByTestId('pass-info')).toHaveText('Odstoupíš bez domu')
+        }
         await opener.locator('.stepper button').last().click()
         await expect(opener.locator('output')).toContainText('2')
         await move(players, 'bid')
@@ -94,9 +97,23 @@ for (const { size, mode, route, rounds, cards } of games) {
         )
         if (sales === 1) {
           await Promise.all(players.map(fits))
+          for (const p of players) {
+            const statuses = p.locator('.seat-status > span')
+            await expect(statuses).toHaveCount(size)
+            expect(
+              await statuses.evaluateAll((items) =>
+                items.every((item) => {
+                  const rect = item.getBoundingClientRect()
+                  return item.textContent && rect.width > 0 && rect.height > 0
+                }),
+              ),
+            ).toBe(true)
+          }
           await sellers[0].getByTestId('hand-card').last().click()
           await sellers[0].getByTestId('sell').click()
           await expect(sellers[0].getByTestId('hand-card').first()).toBeDisabled()
+          await expect(sellers[0].locator('.card-back')).toHaveCount(1)
+          await expect(sellers[1].locator('.card-back')).toHaveCount(0)
           await expect(sellers[1].locator('.seat .lucide-circle-check')).toHaveCount(1)
           await expect(sellers[1].getByTestId('reveal')).toHaveCount(0)
         }

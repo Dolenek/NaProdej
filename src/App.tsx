@@ -83,7 +83,11 @@ function GameApp({ toggleLang }: { toggleLang: () => void }) {
           <Lobby view={view} routes={routes} />
         )
       ) : (
-        <Connection status={status} deadline={deadline} />
+        <Connection
+          status={status}
+          deadline={deadline}
+          exit={() => (view ? open('exit') : session.leave())}
+        />
       )}
       {error && (
         <aside role="alert" className="toast">
@@ -139,7 +143,15 @@ function GameApp({ toggleLang }: { toggleLang: () => void }) {
   )
 }
 
-function Connection({ status, deadline }: { status: string; deadline?: number }) {
+function Connection({
+  status,
+  deadline,
+  exit,
+}: {
+  status: string
+  deadline?: number
+  exit: () => void
+}) {
   const { t } = useText()
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -168,7 +180,7 @@ function Connection({ status, deadline }: { status: string; deadline?: number })
           </b>
         </p>
       )}
-      <button className="btn secondary" onClick={() => session.leave()}>
+      <button className="btn secondary" onClick={exit}>
         {t('Zpět do menu', 'Back to menu')}
       </button>
     </main>
