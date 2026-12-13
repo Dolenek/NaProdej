@@ -1,5 +1,38 @@
 import { create, expect, fits, leave, test } from './people'
 
+test('menu preloads just the visible background and three small card illustrations', async ({
+  person,
+}) => {
+  for (const screen of ['desktop', 'phone'] as const) {
+    const page = await person({ screen })
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await expect(page.locator('.fan img')).toHaveCount(3)
+    const images = await page.evaluate(async () => {
+      const cards = [...document.querySelectorAll<HTMLImageElement>('.fan img')]
+      await Promise.all(cards.map((card) => card.decode()))
+      const background = getComputedStyle(
+        document.querySelector('.town')!,
+        '::before',
+      ).backgroundImage
+      return {
+        urls: performance
+          .getEntriesByType('resource')
+          .filter((r) => /\.(webp|avif)$/.test(r.name))
+          .map((r) => r.name),
+        preloads: [...document.querySelectorAll<HTMLLinkElement>('link[as="image"]')]
+          .filter((link) => !link.media || matchMedia(link.media).matches)
+          .map((link) => link.href),
+        widths: cards.map((card) => card.naturalWidth),
+        background,
+      }
+    })
+    expect(images.urls).toHaveLength(4)
+    expect(images.urls.sort()).toEqual(images.preloads.sort())
+    expect(images.widths).toEqual([288, 288, 288])
+    expect(images.background.includes('town-portrait')).toBe(screen === 'phone')
+  }
+})
+
 test('a saved solo game fits on a small ticket and opens the same table', async ({ person }) => {
   const p = await person({ screen: 'compact' })
   await p.goto('/')

@@ -1,8 +1,7 @@
 @import '@fontsource-variable/ibm-plex-sans/index.css';
 @import '@fontsource-variable/bitter/index.css';
 @import '@fontsource-variable/bitter/wght-italic.css';
-@import '@fontsource/barlow-condensed/latin-800.css';
-@import '@fontsource/barlow-condensed/latin-ext-800.css';
+@import '@fontsource/barlow-condensed/800.css';
 
 :root {
   font-family: 'IBM Plex Sans Variable', sans-serif;
@@ -102,9 +101,14 @@ h3 {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #4a959d url('/art/panorama.webp') center center / cover no-repeat;
+  background: #4a959d url('../generated/town.avif') center center / cover no-repeat;
   background-blend-mode: luminosity;
   opacity: 0.41;
+}
+@media (orientation: portrait) {
+  .town::before {
+    background-image: url('../generated/town-portrait.avif');
+  }
 }
 .toolbar,
 .toolbar nav,

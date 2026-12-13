@@ -10,9 +10,24 @@
       content="Draž nemovitosti a prodej je za nejlepší cenu. Online karetní hra pro 3 až 6 hráčů, s přáteli nebo proti počítači."
     />
     <title>NaProdej · Online dražba nemovitostí</title>
+    <link
+      rel="preload"
+      as="image"
+      href="/src/generated/town.avif"
+      media="(orientation: landscape)"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/src/generated/town-portrait.avif"
+      media="(orientation: portrait)"
+    />
+    <link rel="preload" as="image" href="/src/generated/menu-1.webp" />
+    <link rel="preload" as="image" href="/src/generated/menu-17.webp" />
+    <link rel="preload" as="image" href="/src/generated/menu-28.webp" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="app town" aria-hidden="true"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

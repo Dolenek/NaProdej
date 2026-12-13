@@ -87,12 +87,20 @@ export function Avatar({ index, bot = false }: { index: number; bot?: boolean })
   )
 }
 
-export function PropertyCard({ value, locked = false }: { value: number; locked?: boolean }) {
+export function PropertyCard({
+  value,
+  locked = false,
+  src = `/art/${value}.webp`,
+}: {
+  value: number
+  locked?: boolean
+  src?: string
+}) {
   const { t } = useText()
   const label = t(...estateNames[value - 1])
   return (
     <span className="property-card" data-home={value}>
-      <img alt="" draggable="false" width={480} height={480} src={'/art/' + value + '.webp'} />
+      <img alt="" draggable="false" width={480} height={480} src={src} />
       <strong className="property-rank">{value}</strong>
       <span className="property-label">{label}</span>
       {locked && (

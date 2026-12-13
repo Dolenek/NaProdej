@@ -5,11 +5,20 @@ import type { Mode } from '../game/engine'
 import { defaultProfile, session } from '../net/session'
 import { identity } from '../net/protocol'
 import { recentTable } from '../net/save'
+import shed from '../generated/menu-1.webp'
+import villa from '../generated/menu-17.webp'
+import hotel from '../generated/menu-28.webp'
 import { Brand } from './Brand'
 import { PlayTicket } from './PlayTicket'
 import { Avatar, PropertyCard } from './Illustrations'
 import { Dialog, Variant } from './Common'
 import { useText } from './language'
+
+const menuCards = [
+  { value: 1, src: shed },
+  { value: 17, src: villa },
+  { value: 28, src: hotel },
+]
 
 export function Home({ inviteCode }: { inviteCode?: string }) {
   const { t } = useText()
@@ -60,15 +69,15 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
           </span>
         </div>
         <div className="fan" aria-hidden="true">
-          {[1, 17, 28].map((n, i) => (
+          {menuCards.map(({ value, src }, i) => (
             <motion.div
-              key={n}
+              key={value}
               className={'fan-' + i}
               initial={{ y: 24, opacity: 0, rotate: 0 }}
               animate={{ y: 0, opacity: 1, rotate: [-15, -2, 13][i] }}
               transition={{ type: 'spring', damping: 17, stiffness: 150, delay: 0.08 * i }}
             >
-              <PropertyCard value={n} />
+              <PropertyCard value={value} src={src} />
             </motion.div>
           ))}
         </div>
