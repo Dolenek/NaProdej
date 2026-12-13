@@ -14,16 +14,17 @@ On Linux the browser also needs its system libraries. A machine provisioned for 
 
 ## What the tests cover
 
-| Suite                                                                 | Coverage                                                                                                                                          |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Rules](../tests/engine.test.ts)                                      | Starting cash, decks, refunds, all 720 possible sale confirmation orders at six seats, the last seller and tie-breaking                           |
-| [Simulations](../tests/simulation.test.ts)                            | 1,250 games per seat count and variant. Replays the ledger to check ownership, cash, checks and rank for every player                             |
-| [Table](../tests/table.test.ts) · [Updates](../tests/updates.test.ts) | Seat ownership, stale actions, simultaneous choices, identical messages for others when a secret choice changes and recovery from missing updates |
-| [Room service](../tests/rooms.test.ts)                                | Ticket checks, room boundaries, capacity, transfer between tabs, host recovery, expiry and simultaneous updates to five guests                    |
-| [Interface](../tests/e2e/interface.spec.ts)                           | Portrait and landscape layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch                          |
-| [Auctions](../tests/e2e/auction.spec.ts)                              | Cash previews, odd and even refunds, a bid of $28,000 and starting the next round with no cash in both variants                                   |
-| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                       | Six full matches in separate browser profiles, rotation during play, card and price visibility, direct, relayed and mixed rooms                   |
-| [Recovery](../tests/e2e/resilience.spec.ts)                           | Direct channel loss, guest and host restoration during auctions and sealed sales, invitations and permanent bot substitution                      |
+| Suite                                                                                 | Coverage                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Rules](../tests/engine.test.ts)                                                      | Starting cash, decks, refunds, all 720 possible sale confirmation orders at six seats, the last seller and tie-breaking                           |
+| [Simulations](../tests/simulation.test.ts)                                            | 1,250 games per seat count and variant. Replays the ledger to check ownership, cash, checks and rank for every player                             |
+| [Table](../tests/table.test.ts) · [Updates](../tests/updates.test.ts)                 | Seat ownership, stale actions, simultaneous choices, identical messages for others when a secret choice changes and recovery from missing updates |
+| [Room service](../tests/rooms.test.ts)                                                | Ticket checks, room boundaries, capacity, transfer between tabs, host recovery, expiry and simultaneous updates to five guests                    |
+| [Interface](../tests/e2e/interface.spec.ts)                                           | Portrait and landscape layouts, all 30 illustrations, language, sound, keyboard dismissal, solo play, reload and rematch                          |
+| [Effects](../tests/feedback.test.ts) · [Browser checks](../tests/e2e/effects.spec.ts) | Confirmed bids, mute and reduced motion, synthetic audio at 44.1 and 48 kHz, card destinations and advancing while cards are in flight            |
+| [Auctions](../tests/e2e/auction.spec.ts)                                              | Cash previews, odd and even refunds, a bid of $28,000 and starting the next round with no cash in both variants                                   |
+| [Multiplayer](../tests/e2e/multiplayer.spec.ts)                                       | Six full matches in separate browser profiles, rotation during play, card and price visibility, direct, relayed and mixed rooms                   |
+| [Recovery](../tests/e2e/resilience.spec.ts)                                           | Direct channel loss, guest and host restoration during auctions and sealed sales, invitations and permanent bot substitution                      |
 
 `npm run verify` runs the full suite with one production build. For faster feedback, `npm test` runs only Vitest and `npm run check` adds type checking and the production build. The room tests open temporary loopback ports.
 
@@ -42,6 +43,8 @@ E2E_BASE_URL=http://127.0.0.1:3000 npx playwright test
 ```
 
 For manual testing, `npm run dev` starts Vite with the same room service. Use different browser profiles or devices. Reopening the same room in the same profile transfers the seat.
+
+To check sound and motion by ear and eye, start a solo game with sound enabled. Raise the bid once. The gavel should hit the block as the knock sounds. Pass on a later turn and watch the lowest card move to your seat. When two players remain, the last pass should send one card to each seat. With reduced motion enabled, the trophy and the house numbers should still make the result clear.
 
 ## Reading the network measurements
 
