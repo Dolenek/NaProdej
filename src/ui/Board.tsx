@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Banknote,
@@ -6,7 +6,6 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
-  Gavel,
   History,
   House,
   LockKeyhole,
@@ -26,7 +25,9 @@ import { session } from '../net/session'
 import { Dialog } from './Common'
 import { Avatar, Bills, Cheque, PropertyCard } from './Illustrations'
 import { useText } from './language'
-import { chime } from './sound'
+import { AuctionGavel } from './AuctionGavel'
+import { TableEffects } from './TableEffects'
+import { playSound } from './sound'
 import './board.css'
 
 interface BoardProps {
@@ -42,7 +43,7 @@ export function PhaseTitle({ game, count }: { game: GameView; count: number }) {
   if (game.phase === 'finished') return <h2 className="phase-title">{t('Výsledky', 'Results')}</h2>
   return (
     <div className="phase-title">
-      {buying ? <Gavel /> : <Banknote />}
+      {buying ? <AuctionGavel /> : <Banknote />}
       <strong>{buying ? t('Dražba', 'Auction') : t('Prodej', 'Sale')}</strong>
       <span>
         {t('Kolo', 'Round')} {game.round}
@@ -67,13 +68,6 @@ export function Board(props: BoardProps) {
   const complete = phase === 'finished'
   const reveal = between ? last : undefined
   const auctionKey = phase + '-' + round
-  const sound = complete ? 'finish' : between ? 'deal' : canAct ? 'turn' : 'card'
-  const lastSound = useRef('')
-  useEffect(() => {
-    const key = auctionKey + sound
-    if (lastSound.current !== key && !waiting) chime(sound)
-    lastSound.current = key
-  }, [auctionKey, sound, waiting])
   const activeName = players[game.turn]?.name
   const remaining = self.cash - (gSeat.award === null ? gSeat.bid : 0)
   return (
@@ -237,6 +231,7 @@ export function Board(props: BoardProps) {
         </Dialog>
       )}
       {waiting && <Pause view={view} />}
+      <TableEffects game={game} seat={seat} paused={waiting} />
     </main>
   )
 }
@@ -283,6 +278,7 @@ function Seat({
   }
   return (
     <div
+      data-seat={index}
       className={
         'seat' + (active ? ' active' : '') + (me ? ' me' : '') + (offline ? ' offline' : '')
       }
@@ -326,7 +322,7 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
           </>
         ) : (
           <>
-            <Gavel />
+            <AuctionGavel />
             <div>
               <strong>
                 {t('Tvoje nabídka', 'Your bid')} · {money(mine.bid)}
@@ -372,7 +368,7 @@ function Auction({ view, game, pending, canAct }: BoardProps & { canAct: boolean
           disabled={cannotRaise || pending}
           onClick={() => session.act({ kind: 'bid', amount: offer })}
         >
-          <Gavel />
+          <AuctionGavel />
           {t('Přihodit', 'Bid')}
         </button>
         <button
@@ -437,7 +433,10 @@ function Sale({ game, pending }: { game: GameView; pending: boolean }) {
             aria-pressed={active === value}
             disabled={chosen !== null || pending}
             data-testid="hand-card"
-            onClick={() => select(value)}
+            onClick={() => {
+              if (value !== active) playSound('slide')
+              select(value)
+            }}
           >
             <PropertyCard value={value} locked={chosen === value} />
             {active === value && (

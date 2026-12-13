@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react'
 import { useText } from './language'
 import { AuctionGavel } from './AuctionGavel'
+import { playSound } from './sound'
 import './tickets.css'
 
 function RoomKey() {
@@ -74,6 +75,7 @@ type Action = 'create' | 'join-menu' | 'solo-menu' | 'resume'
 export function PlayTicket({
   action,
   recent,
+  onClick,
   ...button
 }: { action: Action; recent?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const { t } = useText()
@@ -91,6 +93,10 @@ export function PlayTicket({
       className={'play-ticket ticket-' + action}
       type="button"
       data-testid={action}
+      onClick={(event) => {
+        playSound('slide', 0, 0.65)
+        onClick?.(event)
+      }}
       {...button}
     >
       <span className="ticket-stock">

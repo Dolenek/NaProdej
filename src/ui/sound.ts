@@ -1,49 +1,57 @@
 import { preference, remember } from '../net/save'
+import { renderSound } from './samples'
+import type { Sound } from './samples'
 
-let context: AudioContext | undefined
 let enabled = preference('sound', 'on') === 'on'
+let context: AudioContext | undefined
+const buffers = new Map<Sound, AudioBuffer>()
+const playing = new Set<AudioBufferSourceNode>()
 
 export function soundOn() {
   return enabled
 }
-export function toggleSound() {
-  enabled = !enabled
-  remember('sound', enabled ? 'on' : 'off')
-  if (enabled) chime('turn')
-  return enabled
-}
 
-// Short, original notes synthesized on demand. No audio files, no autoplay.
+// Called by a user gesture. The rest of the table works without an audio device.
 export function unlockSound() {
   if (!enabled || !window.AudioContext) return
   try {
-    context ??= new AudioContext()
-    if (context.state === 'suspended') void context.resume().catch(() => {})
+    context ??= new AudioContext({ latencyHint: 'interactive' })
+    if (context.state !== 'running') return context.resume().catch(() => {})
   } catch {
     context = undefined
   }
 }
 
-const notes = {
-  turn: [523, 784],
-  card: [440],
-  deal: [392, 523, 659],
-  finish: [392, 523, 659, 784, 1047],
+export function silence() {
+  // Stop scheduled impacts too, so unmuting can't replay an old bid.
+  for (const source of playing) source.stop()
+  playing.clear()
 }
-export function chime(kind: keyof typeof notes) {
+
+export function toggleSound() {
+  enabled = !enabled
+  remember('sound', enabled ? 'on' : 'off')
+  if (enabled) void Promise.resolve(unlockSound()).then(() => playSound('turn'))
+  else silence()
+  return enabled
+}
+
+export function playSound(kind: Sound, delayMs = 0, volume = 1) {
   const audio = context
-  if (!enabled || !audio || audio.state !== 'running') return
-  notes[kind].forEach((frequency, i) => {
-    const start = audio.currentTime + i * 0.088
-    const tone = audio.createOscillator()
-    const gain = audio.createGain()
-    tone.type = kind === 'card' ? 'triangle' : 'sine'
-    tone.frequency.value = frequency
-    gain.gain.setValueAtTime(0.0001, start)
-    gain.gain.exponentialRampToValueAtTime(0.055, start + 0.009)
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22)
-    tone.connect(gain).connect(audio.destination)
-    tone.start(start)
-    tone.stop(start + 0.23)
-  })
+  if (!enabled || !audio || audio.state !== 'running' || document.hidden) return
+  let buffer = buffers.get(kind)
+  if (!buffer) {
+    const samples = renderSound(kind, audio.sampleRate)
+    buffer = audio.createBuffer(1, samples.length, audio.sampleRate)
+    buffer.copyToChannel(samples, 0)
+    buffers.set(kind, buffer)
+  }
+  const source = audio.createBufferSource()
+  source.buffer = buffer
+  const gain = audio.createGain()
+  gain.gain.value = volume
+  source.connect(gain).connect(audio.destination)
+  source.onended = () => playing.delete(source)
+  playing.add(source)
+  source.start(audio.currentTime + delayMs / 1000)
 }

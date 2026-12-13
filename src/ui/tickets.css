@@ -288,7 +288,6 @@
   }
   .ticket-create:is(:hover, :focus-visible) .gavel-swing {
     animation: preview-strike 530ms both;
-    transform-origin: 75px 37px;
   }
   .ticket-join-menu:is(:hover, :focus-visible) .key-swing {
     animation: key-swing 630ms both;
@@ -303,7 +302,7 @@
       transform: rotate(9deg);
     }
     53% {
-      transform: rotate(-22deg);
+      transform: rotate(-17deg);
     }
     68% {
       transform: rotate(-11deg);

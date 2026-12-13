@@ -6,7 +6,7 @@ export function AuctionGavel() {
         <path d="M7 64v-4l5-3v-4h33v4l5 3v4z" fill="#b14b2d" />
         <path d="M8 60h40M13 57h31" fill="none" strokeWidth="2" />
         <path d="M14 54h29" stroke="#ffa548" />
-        <g transform="rotate(22 75 37)">
+        <g transform="rotate(17 75 37)">
           <g className="gavel-swing">
             <path d="M28 34h28q6 0 14-2l8-1c7 0 7 12 0 12l-8-1q-8-2-14-2H28Z" fill="#da562a" />
             <path d="M40 36h18m12-1 8-1" stroke="#ffca59" strokeWidth="2" />
@@ -23,7 +23,7 @@ export function AuctionGavel() {
         </g>
         <path
           className="gavel-rays"
-          d="M3 42l5 5M14 37l-1 8m35 1 5-6m-2 12 9-2"
+          d="M-1 37l6 7M9 29l-1 10m41 9 10-1m-6 10 8 3"
           strokeWidth="3.3"
           fill="none"
         />
