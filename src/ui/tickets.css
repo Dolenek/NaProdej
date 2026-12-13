@@ -239,10 +239,6 @@
   width: 58%;
   transition: transform 200ms;
 }
-.play-ticket:focus-visible {
-  outline: 3px solid white;
-  outline-offset: 6px;
-}
 @media (hover: hover) {
   .play-ticket:hover .ticket-stock {
     transform: translateX(1.7%) rotate(0) scale(1.025);
@@ -250,6 +246,12 @@
   .play-ticket:hover .ticket-pointer {
     transform: translateX(10%);
   }
+}
+.play-ticket:focus-visible {
+  border-radius: 4px;
+}
+.play-ticket:focus-visible .ticket-stock {
+  transform: none;
 }
 .play-ticket:active .ticket-stock {
   transform: translateY(3px) scale(0.99);

@@ -50,12 +50,29 @@ test('a full lobby keeps the host controls on screen on small phones', async ({ 
   }
 })
 
-test('phone landscape keeps the menu, invite and solo controls in view', async ({ person }) => {
+test('phone landscape keeps the menu, keyboard focus and setup controls in view', async ({
+  person,
+}) => {
   const p = await person()
   await p.setViewportSize({ width: 568, height: 320 })
   await p.goto('/')
   await fits(p)
-  await p.getByTestId('join-menu').click()
+  await p.getByTestId('create').focus()
+  await p.keyboard.press('Tab')
+  const join = p.getByTestId('join-menu')
+  await expect(join).toBeFocused()
+  const focus = await join.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+    const { top, bottom } = el.getBoundingClientRect()
+    const prev = el.previousElementSibling!.getBoundingClientRect()
+    const next = el.nextElementSibling!.getBoundingClientRect()
+    return { ring, gap: Math.min(top - prev.bottom, next.top - bottom) }
+  })
+  expect(focus.ring).toBeGreaterThan(0)
+  expect(focus.ring).toBeLessThan(focus.gap)
+  await p.keyboard.press('Enter')
+  await expect(p.locator('#code')).toBeFocused()
   await fits(p)
   await p.getByRole('button', { name: 'Zpět', exact: true }).click()
   await p.getByTestId('solo-menu').click()

@@ -58,10 +58,15 @@ button svg {
   flex-shrink: 0;
   pointer-events: none;
 }
+.town,
+.paper,
+.dialog-content {
+  --focus-color: var(--ink);
+}
 button:focus-visible,
 input:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #ef671c;
+  outline: 3px solid var(--focus-color, #ef671c);
   outline-offset: 3px;
 }
 h2,
