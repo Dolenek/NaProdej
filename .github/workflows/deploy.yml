@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   verify:
-    # Playwright 1.58.2 provides Chromium dependencies for Ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -26,7 +25,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # Use the hosted runner's system libraries and avoid updating unrelated APT sources.
+      - run: npx playwright install --only-shell chromium
       - run: npm run verify
       - run: bash deploy/test.sh
 
