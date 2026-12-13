@@ -199,6 +199,24 @@
   font-weight: 590;
   overflow-wrap: anywhere;
 }
+.your-turn {
+  display: inline-block;
+  padding-left: 0.6em;
+  font-style: italic;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transform: rotate(-1.5deg);
+}
+.your-turn em {
+  color: var(--gold);
+}
+.your-turn svg {
+  width: 0.62em;
+  height: 0.66em;
+  margin-left: 0.22em;
+  fill: var(--gold);
+}
 .table-caption p {
   font-size: 17px;
   font-weight: 500;
@@ -345,6 +363,12 @@
 }
 .bid-controls .btn {
   flex: 1;
+}
+.bid-controls .btn.primary {
+  background: #c53b19;
+  color: var(--paper);
+  font: 750 clamp(17px, 2.2vw, 21px) / 1.1 var(--heading);
+  letter-spacing: -0.01em;
 }
 .stepper {
   gap: 10px;

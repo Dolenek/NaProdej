@@ -57,6 +57,19 @@ export function PhaseTitle({ game, count }: { game: GameView; count: number }) {
   )
 }
 
+function YourTurn() {
+  const { t } = useText()
+  return (
+    <span className="your-turn">
+      {t('Jsi na ', 'Your ')}
+      <em>{t('tahu', 'turn')}</em>
+      <svg viewBox="0 0 30 32" aria-hidden="true">
+        <path d="M3 9 15 0l3 5L4 12ZM6 15l21-2 1 6-22-1ZM4 21l13 6-3 5-12-8Z" />
+      </svg>
+    </span>
+  )
+}
+
 export function Board(props: BoardProps) {
   const { view, game, pending } = props
   const { players, seat } = view
@@ -120,7 +133,7 @@ export function Board(props: BoardProps) {
                   )
                 ) : buying ? (
                   canAct ? (
-                    t('Jsi na tahu', 'Your turn')
+                    <YourTurn />
                   ) : (
                     t('Na tahu je ', 'Up next · ') + activeName
                   )

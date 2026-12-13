@@ -97,6 +97,19 @@
   transform-origin: left center;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .your-turn svg {
+    transform-origin: left center;
+    animation: turn-rays 290ms ease-out 90ms backwards;
+  }
+  @keyframes turn-rays {
+    from {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    65% {
+      transform: scale(1.14);
+    }
+  }
   .auction-result h2 {
     animation: announce-home 200ms ease-out 570ms backwards;
   }

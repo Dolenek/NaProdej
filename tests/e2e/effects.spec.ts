@@ -64,9 +64,13 @@ test('one impact per accepted bid, with independent sound and motion controls', 
   await third.emulateMedia({ reducedMotion: 'reduce' })
   const muted = await readCues(second)
   await fits(first)
+  await expect(first.getByRole('heading', { name: 'Jsi na tahu', exact: true })).toBeVisible()
+  await expect(first.getByTestId('bid')).toHaveAccessibleName('Přihodit')
   await expect(first.locator('.market > div').last()).toHaveCSS('opacity', '1')
   await move(pages, 'bid')
   for (const p of pages) await expect(p.locator('.seat-status > span')).toContainText([/1.*000/])
+  await expect(first.locator('.your-turn')).toHaveCount(0)
+  await expect(second.getByRole('heading', { name: 'Jsi na tahu', exact: true })).toBeVisible()
   await first.locator('.language').click()
   await expect(first.locator('.waiting-action')).toContainText('Your bid')
   // Only the gavel has a strong attack. The quieter turn cue must not count.
