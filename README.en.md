@@ -5,7 +5,7 @@
 <h1 align="center">NaProdej</h1>
 <p align="center"><strong>3–6 players　·　20 minutes　·　English and Czech　·　No accounts</strong></p>
 
-![A riverside town behind three original property cards and the English start screen](docs/media/welcome-en.webp)
+![Three tickets against a riverside skyline let you create a room, join a game or play with bots.](docs/media/welcome-en.webp)
 
 One player opens a private room and shares a link or a six-digit code. Their browser deals the cards, runs the auction and keeps score. Invite friends, fill empty seats with bots or choose **Play with bots** for a solo game.
 
@@ -15,10 +15,10 @@ Your $2,000 is already on the table. Klára just bid $5,000. Pass now and you ge
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-en.webp">
-  <img src="docs/media/match-en.webp" alt="Four players at the table. Kuba buys the château, number 27, for $6,000 and later sells it for a $14,000 check.">
+  <img src="docs/media/match-en.webp" alt="Kuba bids $6,000. The gavel strikes. After the last pass, the château, number 27, flies to his seat. He later sells it for a $14,000 check.">
 </picture>
 
-_Captured during a four-player game. [Inspect the auction](docs/media/table-en.webp) · [Watch the sequence](docs/media/match-en.webp)_
+_Highlights from a four-player game. [Still image of the auction](docs/media/table-en.webp) · [Watch the sequence](docs/media/match-en.webp)_
 
 ## The same game from Bára’s phone
 
@@ -28,7 +28,7 @@ _Captured during a four-player game. [Inspect the auction](docs/media/table-en.w
   <img width="31%" src="docs/media/reveal-en.webp" alt="The simultaneous reveal gives Bára the second-highest check, worth $10,000.">
 </p>
 
-**Buy.** Raise the bid or pass and take the lowest remaining property. Before you commit, the table shows how much you’ll add, how much you’ll have left and what passing would cost.
+**Buy.** Before you bid, the table shows how much you’ll add, how much you’ll have left and what you’ll get if you pass. The gavel strikes when a bid is accepted. Pass and the lowest remaining property flies to your seat. The last bidder takes the highest one.
 
 **Sell.** Choose a card in secret. Once everyone locks in, the cards flip together. Bára’s theatre at 25 beats the spa and the town hall. The château at 27 takes the biggest check.
 
@@ -37,6 +37,8 @@ _Captured during a four-player game. [Inspect the auction](docs/media/table-en.w
 In **One short**, each auction offers one fewer property than there are players. The first player to pass gets their full bid back and walks away empty-handed. If just one seller remains, they collect all outstanding checks automatically.
 
 Browse all **30 original illustrations** in the in-game rulebook. Czech travel posters inspired the artwork. At the smallest card sizes the rank takes priority, so you can still compare a full hand on a phone.
+
+Use the speaker in the toolbar to mute the game. Your browser remembers the setting. With reduced motion enabled on your device, cards go straight to their owners. A gold trophy marks the auction winner.
 
 ## Who runs the table?
 
@@ -69,7 +71,7 @@ The [browser test](tests/e2e/multiplayer.spec.ts) counts incoming and outgoing W
 
 ## Under the hood
 
-- **React, TypeScript and Vite** for the interface, Motion for card movement and Web Audio for sound.
+- **React, TypeScript and Vite** for the interface, Motion and Web Animations for [card movement](src/ui/cardFlights.ts), Web Audio for [sounds generated in the browser](src/ui/samples.ts).
 - **WebRTC, WebSocket and IndexedDB** for direct play, relay and session recovery.
 - **Vitest and Playwright** cover [10,000 simulated games](tests/simulation.test.ts), [simultaneous sales](tests/table.test.ts), [connection recovery](tests/e2e/resilience.spec.ts) and full matches with three to six browser profiles.
 

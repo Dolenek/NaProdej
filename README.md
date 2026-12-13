@@ -5,7 +5,7 @@
 <h1 align="center">NaProdej</h1>
 <p align="center"><strong>3–6 hráčů　·　20 minut　·　Česky i anglicky　·　Bez účtu</strong></p>
 
-![Úvodní obrazovka s výhledem přes řeku a kartami kůlny, vily a horského hotelu](docs/media/welcome-cs.webp)
+![Hlavní menu s výhledem přes řeku a třemi lístky pro vytvoření místnosti, připojení ke hře a partii proti počítači.](docs/media/welcome-cs.webp)
 
 Jeden z vás otevře místnost a pošle ostatním odkaz nebo šestimístný kód. Jeho prohlížeč pak řídí dražbu, rozdává karty a počítá výsledky. Prázdná místa můžou obsadit boti. Pro sólo partii stačí vybrat **Hrát proti počítači**.
 
@@ -15,10 +15,10 @@ Na stole máš 2 000 $. Klára právě nabídla 5 000 $. Když odstoupíš, zís
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-cs.webp">
-  <img src="docs/media/match-cs.webp" alt="Ukázka z partie čtyř hráčů. Kuba vydraží zámek číslo 27 za 6 000 $ a při prodeji za něj získá šek na 14 000 $.">
+  <img src="docs/media/match-cs.webp" alt="Kuba přihodí na 6 000 $. Kladívko udeří a po posledním odstoupení k němu přiletí zámek číslo 27. Při prodeji za něj získá šek na 14 000 $.">
 </picture>
 
-_Záběry z rozehrané partie. [Zastavit se u dražby](docs/media/table-cs.webp) · [Přehrát ukázku](docs/media/match-cs.webp)_
+_Zkrácená ukázka z partie čtyř hráčů. [Dražba bez animace](docs/media/table-cs.webp) · [Přehrát ukázku](docs/media/match-cs.webp)_
 
 ## Stejná partie očima Báry
 
@@ -28,15 +28,17 @@ _Záběry z rozehrané partie. [Zastavit se u dražby](docs/media/table-cs.webp)
   <img width="31%" src="docs/media/reveal-cs.webp" alt="Po společném odhalení připadne Báře druhý nejvyšší šek na 10 000 $.">
 </p>
 
-**Dražba.** Přihazuj, nebo odstup a vezmi si nejnižší zbývající dům. Před každým tahem vidíš doplatek, zůstatek i částku, kterou získáš zpět při odstoupení.
+**Dražba.** Před příhozem vidíš, kolik doplatíš, kolik ti zbude a co dostaneš při odstoupení. Přijatou nabídku potvrdí úder kladívka. Když odstoupíš, ke tvému jménu přiletí nejnižší zbývající dům. Poslední hráč získá ten nejvyšší.
 
 **Prodej.** Vyber dům a potvrď ho. Ostatní uvidí tvoji volbu, až vyberou všichni. Bářino divadlo s číslem 25 překonalo lázně i radnici. Největší šek ale patří zámku s číslem 27.
 
-**Výsledek.** Vyhrává součet šeků a nevyužitých bankovek. Při shodě rozhodne zbývající hotovost. Pokud se shoduje i ta, vítězství se dělí.
+**Výsledek.** Vyhrává hráč s nejvyšším součtem šeků a nevyužitých bankovek. Při shodě rozhodne zbývající hotovost. Pokud se shoduje i ta, vítězství se dělí.
 
 Vedle klasiky je tu varianta **Někdo z nás ostrouhá!** V každé dražbě chybí jeden dům. První hráč, který odstoupí, dostane zpět celou nabídku a odejde bez domu. Když na konci zůstane jediný prodávající, automaticky získá zbývající šeky.
 
 Všech **30 původních ilustrací** najdeš v pravidlech přímo ve hře. Vycházejí z českých cestovních plakátů. Na malých kartách má přednost velké číslo, podle kterého se přidělují šeky.
+
+Zvuk vypneš ikonou reproduktoru v horní liště. Hra si volbu zapamatuje. Pokud máš v systému zapnuté omezení pohybu, karty se připíšou rovnou. Vítěze dražby poznáš podle zlatého poháru.
 
 ## Jak funguje hostování
 
@@ -69,7 +71,7 @@ Každý hráč se připojuje k hostiteli zvlášť. Pokud se dvěma prohlížeč
 
 ## Pod kapotou
 
-- **React, TypeScript a Vite** pro rozhraní, Motion pro pohyb karet a Web Audio pro zvuky.
+- **React, TypeScript a Vite** pro rozhraní, Motion a Web Animations pro [pohyb karet](src/ui/cardFlights.ts), Web Audio pro [zvuky vytvářené v prohlížeči](src/ui/samples.ts).
 - **WebRTC, WebSocket a IndexedDB** pro spojení, záložní přenos a návrat ke stolu.
 - **Vitest a Playwright** pro [10 000 simulovaných partií](tests/simulation.test.ts), [současné prodeje](tests/table.test.ts), [obnovu připojení](tests/e2e/resilience.spec.ts) a celé hry ve třech až šesti prohlížečích.
 
