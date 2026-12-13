@@ -1,55 +1,55 @@
 <p align="center">
-  <strong>Česky</strong>　·　<a href="README.en.md">English</a>
+  <a href="README.cs.md">Česky</a>　·　<strong>English</strong>
 </p>
 
 <h1 align="center">NaProdej</h1>
-<p align="center"><strong>3–6 hráčů　·　20 minut　·　Česky i anglicky　·　Bez účtu</strong></p>
+<p align="center"><strong>3–6 players　·　20 minutes　·　English and Czech　·　No accounts</strong></p>
 
-![Hlavní menu s výhledem přes řeku a třemi lístky pro vytvoření místnosti, připojení ke hře a partii proti počítači.](docs/media/welcome-cs.webp)
+![Three tickets against a riverside skyline let you create a room, join a game or play with bots.](docs/media/welcome-en.webp)
 
-Jeden z vás otevře místnost a pošle ostatním odkaz nebo šestimístný kód. Jeho prohlížeč pak řídí dražbu, rozdává karty a počítá výsledky. Prázdná místa můžou obsadit boti. Pro sólo partii stačí vybrat **Hrát proti počítači**.
+One player opens a private room and shares a link or a six-digit code. Their browser deals the cards, runs the auction and keeps score. Invite friends, fill empty seats with bots or choose **Play with bots** for a solo game.
 
-## Dal bys za zámek šest tisíc?
+## Would you pay $6,000 for the château?
 
-Na stole máš 2 000 <span>$</span>. Klára právě nabídla 5 000 <span>$</span>. Když odstoupíš, získáš maringotku a tisícovka se ti vrátí. Přidej další 4 000 <span>$</span> a vedeš. Teď už jen odhadnout, za kolik pak zámek prodáš.
+Your <span>$</span>2,000 is already on the table. Klára just bid <span>$</span>5,000. Pass now and you get the wagon plus <span>$</span>1,000 back. Put in another <span>$</span>4,000 and you take the lead. How much will the château fetch when it’s time to sell?
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-cs.webp">
-  <img src="docs/media/match-cs.webp" alt="Kuba přihodí na 6 000 $. Kladívko udeří a po posledním odstoupení k němu přiletí zámek číslo 27. Při prodeji za něj získá šek na 14 000 $.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-en.webp">
+  <img src="docs/media/match-en.webp" alt="Kuba bids $6,000. The gavel strikes. After the last pass, the château, number 27, flies to his seat. He later sells it for a $14,000 check.">
 </picture>
 
-_Zkrácená ukázka z partie čtyř hráčů. [Dražba bez animace](docs/media/table-cs.webp) · [Přehrát ukázku](docs/media/match-cs.webp)_
+_Highlights from a four-player game. [Still image of the auction](docs/media/table-en.webp) · [Watch the sequence](docs/media/match-en.webp)_
 
-## Stejná partie očima Báry
+## The same game from Bára’s phone
 
 <p align="center">
-  <img width="31%" src="docs/media/bid-cs.webp" alt="Bára může přihodit na 3 000 $ nebo zdarma získat maringotku.">
-  <img width="31%" src="docs/media/pick-cs.webp" alt="Bára vybírá z ruky divadlo číslo 25. Na stole je také neplatný šek.">
-  <img width="31%" src="docs/media/reveal-cs.webp" alt="Po společném odhalení připadne Báře druhý nejvyšší šek na 10 000 $.">
+  <img width="31%" src="docs/media/bid-en.webp" alt="Bára can raise to $3,000 or take the wagon for free.">
+  <img width="31%" src="docs/media/pick-en.webp" alt="Bára picks the theatre, number 25. One of the four checks is void.">
+  <img width="31%" src="docs/media/reveal-en.webp" alt="The simultaneous reveal gives Bára the second-highest check, worth $10,000.">
 </p>
 
-**Dražba.** Před příhozem vidíš, kolik doplatíš, kolik ti zbude a co dostaneš při odstoupení. Přijatou nabídku potvrdí úder kladívka. Když odstoupíš, ke tvému jménu přiletí nejnižší zbývající dům. Poslední hráč získá ten nejvyšší.
+**Buy.** Before you bid, the table shows how much you’ll add, how much you’ll have left and what you’ll get if you pass. The gavel strikes when a bid is accepted. Pass and the lowest remaining property flies to your seat. The last bidder takes the highest one.
 
-**Prodej.** Vyber dům a potvrď ho. Ostatní uvidí tvoji volbu, až vyberou všichni. Bářino divadlo s číslem 25 překonalo lázně i radnici. Největší šek ale patří zámku s číslem 27.
+**Sell.** Choose a card in secret. Once everyone locks in, the cards flip together. Bára’s theatre at 25 beats the spa and the town hall. The château at 27 takes the biggest check.
 
-**Výsledek.** Vyhrává hráč s nejvyšším součtem šeků a nevyužitých bankovek. Při shodě rozhodne zbývající hotovost. Pokud se shoduje i ta, vítězství se dělí.
+**Score.** Add your checks and unspent bills. The player with more unspent cash wins a tie. If that still leaves a tie, the players share the win.
 
-Vedle klasiky je tu varianta **Někdo z nás ostrouhá!** V každé dražbě chybí jeden dům. První hráč, který odstoupí, dostane zpět celou nabídku a odejde bez domu. Když na konci zůstane jediný prodávající, automaticky získá zbývající šeky.
+In **One short**, each auction offers one fewer property than there are players. The first player to pass gets their full bid back and walks away empty-handed. If just one seller remains, they collect all outstanding checks automatically.
 
-Všech **30 původních ilustrací** najdeš v pravidlech přímo ve hře. Vycházejí z českých cestovních plakátů. Na malých kartách má přednost velké číslo, podle kterého se přidělují šeky.
+Browse all **30 original illustrations** in the in-game rulebook. Czech travel posters inspired the artwork. At the smallest card sizes the rank takes priority, so you can still compare a full hand on a phone.
 
-Zvuk vypneš ikonou reproduktoru v horní liště. Hra si volbu zapamatuje. Pokud máš v systému zapnuté omezení pohybu, karty se připíšou rovnou. Vítěze dražby poznáš podle zlatého poháru.
+Use the speaker in the toolbar to mute the game. Your browser remembers the setting. With reduced motion enabled on your device, cards go straight to their owners. A gold trophy marks the auction winner.
 
-## Jak funguje hostování
+## Who runs the table?
 
 ```mermaid
 flowchart TB
-    S["Linux · Node.js<br/>web, místnosti a signalizace"]
-    H["Prohlížeč hostitele<br/>pravidla, balíčky a boti"]
-    P["Prohlížeč hráče<br/>vlastní ruka a veřejný stůl"]
+    S["Linux · Node.js<br/>web, rooms and signaling"]
+    H["Host browser<br/>rules, decks and bots"]
+    P["Guest browser<br/>private hand and shared table"]
     S <-->|WebSocket| H
     S <-->|WebSocket| P
-    H <==>|WebRTC · tahy a výsledky| P
+    H <==>|WebRTC · moves and results| P
     classDef host fill:#ffc542,stroke:#102f42,color:#102f42
     classDef guest fill:#fff6de,stroke:#102f42,color:#102f42
     classDef server fill:#164760,stroke:#102f42,color:#fff6de
@@ -58,25 +58,25 @@ flowchart TB
     class S server
 ```
 
-Každý hráč se připojuje k hostiteli zvlášť. Pokud se dvěma prohlížečům nepodaří otevřít přímý kanál nebo o něj přijdou, jejich zprávy převezme WebSocket. Ostatní pokračují přímo. [Herní logika](src/game/engine.ts) sestavuje pro každého hráče jeho vlastní pohled. [Boti](src/game/bot.ts) se rozhodují podle stejných informací.
+Each guest negotiates an independent connection to the host. If a pair cannot open a direct channel or loses it mid-game, their messages switch to WebSocket relay. Other pairs stay connected directly. The [game engine](src/game/engine.ts) builds a private view for each seat. [Bots](src/game/bot.ts) make decisions using the same information a player would see.
 
-| Lokální partie ve třech  | Řízení místnosti | Hra přeposlaná serverem |
-| ------------------------ | ---------------: | ----------------------: |
-| Přímé WebRTC             |         ≈ 8,7 kB |                 **0 B** |
-| Oba hosté přes WebSocket |         ≈ 1,7 kB |                ≈ 214 kB |
+| Three-player game on localhost | Room management | Game data relayed by server |
+| ------------------------------ | --------------: | --------------------------: |
+| Direct WebRTC                  |        ≈ 8.7 kB |                     **0 B** |
+| Both guests on WebSocket relay |        ≈ 1.7 kB |                    ≈ 214 kB |
 
-[Prohlížečový test](tests/e2e/multiplayer.spec.ts) měří obsah příchozích i odchozích zpráv od založení místnosti po výsledky. Nezapočítává stažení webu, síťové hlavičky, řídicí rámce WebSocketu ani přímý provoz mezi hráči. Čísla se mění podle počtu tahů a sítě.
+The [browser test](tests/e2e/multiplayer.spec.ts) counts incoming and outgoing WebSocket message payloads from room creation through final scores. It excludes the web download, network headers, WebSocket control frames and direct peer traffic. Results vary with network conditions and the number of moves.
 
-**Hraj s lidmi, kterým věříš.** Hostitel má u sebe celý stav partie. Na návrat po výpadku má pět minut ve stejném profilu prohlížeče. Hru lze obnovit z menu, původního odkazu i zadáním kódu. Za jiného odpojeného hráče může po minutě převzít místo bot. Restart serveru uzavře online místnosti.
+**Play with people you trust.** The host has the entire game state. If they disconnect, the table waits five minutes for them to return in the same browser profile. Players can rejoin from the menu, the original link or the room code. After a minute away, an absent guest can be replaced by a bot for the rest of the match. Restarting the server closes online rooms.
 
-## Pod kapotou
+## Under the hood
 
-- **React, TypeScript a Vite** pro rozhraní, Motion a Web Animations pro [pohyb karet](src/ui/cardFlights.ts), Web Audio pro [zvuky vytvářené v prohlížeči](src/ui/samples.ts).
-- **WebRTC, WebSocket a IndexedDB** pro spojení, záložní přenos a návrat ke stolu.
-- **Vitest a Playwright** pro [10 000 simulovaných partií](tests/simulation.test.ts), [současné prodeje](tests/table.test.ts), [obnovu připojení](tests/e2e/resilience.spec.ts) a celé hry ve třech až šesti prohlížečích.
+- **React, TypeScript and Vite** for the interface, Motion and Web Animations for [card movement](src/ui/cardFlights.ts), Web Audio for [sounds generated in the browser](src/ui/samples.ts).
+- **WebRTC, WebSocket and IndexedDB** for direct play, relay and session recovery.
+- **Vitest and Playwright** cover [10,000 simulated games](tests/simulation.test.ts), [simultaneous sales](tests/table.test.ts), [connection recovery](tests/e2e/resilience.spec.ts) and full matches with three to six browser profiles.
 
-[Jak hru otestovat](docs/TESTING.md) · [Docker Compose a HTTPS](docs/DEPLOY.md)
+[Running the tests](docs/TESTING.md) · [Docker Compose and HTTPS (Czech)](docs/DEPLOY.md)
 
 ---
 
-Neoficiální webové zpracování hry _Na prodej_ od Stefana Dorry podle [českých pravidel TLAMA games / IELLO, vydání 2023](https://www.tlamagames.com/user/documents/upload/pravidla/For-Sale_Rulebook_web.pdf). Ilustrace, grafika karet a zvuky vznikly pro tento projekt.
+An unofficial web adaptation of _For Sale_ by Stefan Dorra, based on the [2023 Czech rulebook by TLAMA games / IELLO](https://www.tlamagames.com/user/documents/upload/pravidla/For-Sale_Rulebook_web.pdf). Illustrations, card graphics and sounds were created for this project.

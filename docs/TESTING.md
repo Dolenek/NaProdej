@@ -1,6 +1,6 @@
 # Testing NaProdej
 
-[Český přehled](../README.md) · [English overview](../README.en.md) · [Provoz na Linuxu](DEPLOY.md)
+[Český přehled](../README.cs.md) · [English overview](../README.md) · [Provoz na Linuxu](DEPLOY.md)
 
 The local suite uses Node.js 22.20 or newer, npm and Playwright's Chromium. Run it from the project root.
 

@@ -1,6 +1,6 @@
 # Nasazení na Linux
 
-[← NaProdej](../README.md) · [English overview](../README.en.md)
+[← NaProdej](../README.cs.md) · [English overview](../README.md)
 
 Jeden kontejner obslouží stránku, pozvánky, připojování hráčů a případné předávání zpráv. Partie běží přímo v prohlížeči hostitele. Nepotřebuješ databázi, účet ani samostatný herní server.
 
