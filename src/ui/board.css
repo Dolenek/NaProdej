@@ -188,6 +188,9 @@
   gap: clamp(16px, 3.2vh, 32px);
   width: 100%;
 }
+.table-caption {
+  width: 100%;
+}
 .table-caption h2 {
   font-size: clamp(32px, 4.7vh, 54px);
   text-shadow: 0 3px #0e3342;
@@ -1245,6 +1248,7 @@
   .table-caption {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 12px;
   }
   .table-caption h2 {

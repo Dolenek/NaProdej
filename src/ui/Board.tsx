@@ -36,6 +36,10 @@ interface BoardProps {
   pending: boolean
 }
 
+// Stagger the initial deal only. The caption and the rows must move together
+// when a tall phone bid panel gives way to the shorter waiting panel.
+const tableLayout = { duration: 0.22, delay: 0, ease: 'easeOut' } as const
+
 export function PhaseTitle({ game, count }: { game: GameView; count: number }) {
   const { t } = useText()
   const buying = game.phase === 'buy'
@@ -90,7 +94,11 @@ export function Board(props: BoardProps) {
           </section>
 
           <section className="table-center">
-            <div className={'table-caption' + (winningHome ? ' auction-result' : '')}>
+            <motion.div
+              className={'table-caption' + (winningHome ? ' auction-result' : '')}
+              layout="position"
+              transition={{ layout: tableLayout }}
+            >
               <h2 aria-live="polite">
                 {reveal ? (
                   reveal.automatic ? (
@@ -148,7 +156,7 @@ export function Board(props: BoardProps) {
                   )}
                 </p>
               )}
-            </div>
+            </motion.div>
             {reveal ? (
               <Reveal round={reveal} players={players} seat={seat} />
             ) : (
@@ -163,7 +171,7 @@ export function Board(props: BoardProps) {
                     layout="position"
                     initial={{ opacity: 0, y: -16, rotate: buying ? -3 : 0 }}
                     animate={{ opacity: 1, y: 0, rotate: 0 }}
-                    transition={{ duration: 0.22, delay: 0.045 * i }}
+                    transition={{ duration: 0.22, delay: 0.045 * i, layout: tableLayout }}
                   >
                     {buying ? <PropertyCard value={value} /> : <Cheque value={value} />}
                   </motion.div>

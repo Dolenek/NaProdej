@@ -4,13 +4,14 @@ import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } fr
 interface Cues {
   strikes: number
   audio: number[]
+  gaps: number[]
 }
 
 // Observe the real Web Audio and Web Animations calls, without a test-only
 // mode in the client or a race against a half-second animation.
 async function observe(page: Page) {
   await page.addInitScript(() => {
-    const cues: Cues = { strikes: 0, audio: [] }
+    const cues: Cues = { strikes: 0, audio: [], gaps: [] }
     Object.assign(window, { cues })
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -23,8 +24,20 @@ async function observe(page: Page) {
     }
     const animate = Element.prototype.animate
     Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
       if (this.matches('.gavel-swing')) cues.strikes++
-      return animate.apply(this, args)
+      if (this.matches('.waiting-action .gavel-swing')) {
+        const measure = () => {
+          if (!this.isConnected) return
+          const caption = document.querySelector('.table-caption')!.getBoundingClientRect()
+          for (const card of document.querySelectorAll('.market .property-card')) {
+            cues.gaps.push(card.getBoundingClientRect().top - caption.bottom)
+          }
+          if (animation.playState === 'running') requestAnimationFrame(measure)
+        }
+        requestAnimationFrame(measure)
+      }
+      return animation
     }
   })
 }
@@ -44,18 +57,27 @@ test('one impact per accepted bid, with independent sound and motion controls', 
   await humanRoom(pages)
   await start(pages)
   const first = await currentPlayer(pages)
+  await first.setViewportSize({ width: 320, height: 568 })
   const second = pages[(pages.indexOf(first) + 1) % pages.length]
   const third = pages[(pages.indexOf(first) + 2) % pages.length]
   await second.getByRole('button', { name: 'Vypnout zvuk' }).click()
   await third.emulateMedia({ reducedMotion: 'reduce' })
   const muted = await readCues(second)
+  await fits(first)
+  await expect(first.locator('.market > div').last()).toHaveCSS('opacity', '1')
   await move(pages, 'bid')
   for (const p of pages) await expect(p.locator('.seat-status > span')).toContainText([/1.*000/])
   await first.locator('.language').click()
   await expect(first.locator('.waiting-action')).toContainText('Your bid')
   // Only the gavel has a strong attack. The quieter turn cue must not count.
   const attacks = async (p: Page) => (await readCues(p)).audio.filter((peak) => peak > 50).length
+  await first.locator('.waiting-action .gavel-swing').evaluate(async (head) => {
+    await Promise.all(head.getAnimations().map((animation) => animation.finished))
+  })
   expect((await readCues(first)).strikes).toBe(1)
+  const { gaps } = await readCues(first)
+  expect(gaps.length).toBeGreaterThan(0)
+  expect(Math.min(...gaps)).toBeGreaterThan(0)
   expect(await attacks(first)).toBe(1)
   expect((await readCues(third)).strikes).toBe(0)
   expect(await attacks(third)).toBe(1)
