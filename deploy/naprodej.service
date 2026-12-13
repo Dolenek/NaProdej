@@ -1,0 +1,12 @@
+[Unit]
+Description=Deploy the verified NaProdej revision
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/naprodej
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=/bin/bash /opt/naprodej/update.sh
+TimeoutStartSec=20min

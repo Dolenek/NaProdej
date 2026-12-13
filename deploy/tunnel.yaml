@@ -1,0 +1,13 @@
+services:
+  game:
+    build: !reset null
+    image: ${DEPLOY_PROJECT:-naprodej}:${REVISION:?missing Git commit}
+    ports: !reset []
+    networks:
+      tunnel:
+        aliases: [naprodej]
+
+networks:
+  tunnel:
+    external: true
+    name: ${DEPLOY_PROJECT:-naprodej}
