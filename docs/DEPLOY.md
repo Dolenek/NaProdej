@@ -78,3 +78,40 @@ docker compose up --build --wait
 ```
 
 Pro zastavení služby použij `docker compose down`. Pokud stránka funguje, ale místnost nelze vytvořit, ověř v síťovém panelu prohlížeče připojení `/socket` se stavem 101 a původní `Host` na proxy. Pokud spojení funguje jen přes server, zkus pro kontrolu druhé zařízení na jiné síti a prověř nastavení STUN.
+
+## Automatické nasazení přes Cloudflare Tunnel
+
+Produkční server používá samostatnou síť Dockeru `naprodej`. V tunelu obsluhovaném kontejnerem `cloudflared` nastav pro zvolenou doménu službu **HTTP** s cílem **`naprodej:3000`**. Ponech původní hlavičku `Host`. Hra nepublikuje žádný port na hostiteli.
+
+Změny připrav lokálně a pushni do `main`. [GitHub Actions](https://github.com/Dolenek/NaProdej/actions/workflows/deploy.yml) spustí jednotkové testy, sestavení aplikace, Playwright v Chromiu a zkoušku nasazení v izolovaném projektu Dockeru. Po úspěchu posunou větev `deploy` na ověřený commit. Tuto větev nech spravovat výhradně workflow. Přepsání historie může zabránit jejímu posunu.
+
+Server kontroluje `deploy` každou minutu. Novou verzi sestaví za běhu hry a před spuštěním znovu ověří, že je stále aktuální. **Přepnutí kontejneru ukončí všechny online místnosti i během partie.** Úspěšný výsledek na GitHubu potvrzuje předání verze k nasazení. Běžící verzi a stav kontroly `/healthz` ověř na serveru.
+
+```sh
+systemctl list-timers naprodej.timer
+journalctl -u naprodej.service -n 50 --no-pager
+docker inspect -f '{{.Config.Image}} {{.State.Health.Status}}' naprodej-game-1
+docker logs --tail 50 naprodej-game-1
+```
+
+### První instalace a změny konfigurace
+
+Na Linuxu se systemd, Gitem, příkazem `flock`, Dockerem s podporou `network connect --gw-priority` a Compose s podporou `!reset` spusť jako správce následující příkazy. Kontejner `cloudflared` už musí běžet. Server potřebuje odchozí přístup k veřejnému repozitáři, Docker Hubu a npm.
+
+```sh
+git clone --branch deploy --single-branch --depth 1 https://github.com/Dolenek/NaProdej.git
+cd NaProdej
+bash deploy/install.sh
+```
+
+Instalátor zkopíruje konfiguraci a skript do `/opt/naprodej` a zapne časovač. Automatické aktualizace mění obraz aplikace. Po úpravě skriptů, jednotek systemd nebo Compose zkontroluj změny v ověřené verzi a spusť instalátor z této verze znovu. Při každé kontrole se obnoví i případné chybějící připojení kontejneru `cloudflared` k síti hry.
+
+### Návrat k předchozí verzi
+
+Chyba při sestavení ponechá běžící hru beze změny. Když nový kontejner neprojde kontrolou zdraví, server automaticky obnoví poslední funkční verzi, pokud ji má. Odmítnutý commit přeskočí až do další změny. Soubor `/opt/naprodej/revisions` obsahuje aktuální a předchozí úspěšný commit.
+
+Pro ruční návrat spusť po skončení probíhající aktualizace následující příkaz. Časovač přeskočí odvolanou verzi a další ověřený commit nasadí automaticky.
+
+```sh
+sudo bash /opt/naprodej/update.sh rollback
+```
