@@ -16,7 +16,7 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import { auctionExit, minimumBid, rules } from '../game/engine'
 import type { GameView, Round } from '../game/engine'
 import { GUEST_WAIT, paused } from '../game/table'
@@ -69,6 +69,7 @@ export function Board(props: BoardProps) {
   const reveal = between ? last : undefined
   const auctionKey = phase + '-' + round
   const activeName = players[game.turn]?.name
+  const winningHome = buying && between ? game.players[game.turn].award : null
   const remaining = self.cash - (gSeat.award === null ? gSeat.bid : 0)
   return (
     <main
@@ -89,21 +90,37 @@ export function Board(props: BoardProps) {
           </section>
 
           <section className="table-center">
-            <div className="table-caption">
+            <div className={'table-caption' + (winningHome ? ' auction-result' : '')}>
               <h2 aria-live="polite">
-                {reveal
-                  ? reveal.automatic
-                    ? t('Poslední prodejce', 'Last seller')
-                    : buying
-                      ? t('Vydraženo!', 'Sold!')
-                      : t('Výsledek prodeje', 'Sale results')
-                  : buying
-                    ? canAct
-                      ? t('Jsi na tahu', 'Your turn')
-                      : t('Na tahu je ', 'Up next · ') + activeName
-                    : canAct
-                      ? t('Vyber dům k prodeji', 'Choose a property')
-                      : t('Čekáme na ostatní', 'Waiting for sellers')}
+                {reveal ? (
+                  reveal.automatic ? (
+                    t('Poslední prodejce', 'Last seller')
+                  ) : winningHome ? (
+                    <>
+                      <Trophy aria-hidden="true" />
+                      {game.turn === seat ? (
+                        t(`Dům č. ${winningHome} je tvůj!`, `You won property ${winningHome}!`)
+                      ) : (
+                        <>
+                          {t(`Dům č. ${winningHome} získává `, `Property ${winningHome} goes to `)}
+                          <span title={activeName}>{activeName}</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    t('Výsledek prodeje', 'Sale results')
+                  )
+                ) : buying ? (
+                  canAct ? (
+                    t('Jsi na tahu', 'Your turn')
+                  ) : (
+                    t('Na tahu je ', 'Up next · ') + activeName
+                  )
+                ) : canAct ? (
+                  t('Vyber dům k prodeji', 'Choose a property')
+                ) : (
+                  t('Čekáme na ostatní', 'Waiting for sellers')
+                )}
               </h2>
               {!between && (
                 <p>
@@ -251,6 +268,7 @@ function Seat({
   const p = game.players[index]
   const buying = game.phase === 'buy'
   const active = buying && game.turn === index && !game.between
+  const winner = buying && game.turn === index && game.between
   const offline = player.offlineSince !== null
   let indicator
   let status: string | number
@@ -263,7 +281,7 @@ function Seat({
       status = p.bid ? money(p.bid) : active ? t('Na tahu', 'Bidding') : t('Čeká', 'Waiting')
     else if (p.award === 0) status = t('Bez domu', 'No house')
     else {
-      indicator = <House />
+      indicator = winner ? <Trophy /> : <House />
       status = p.award
       detail = t('Dům č. ', 'Property ') + status
     }
@@ -279,6 +297,7 @@ function Seat({
   return (
     <div
       data-seat={index}
+      data-winner={winner || undefined}
       className={
         'seat' + (active ? ' active' : '') + (me ? ' me' : '') + (offline ? ' offline' : '')
       }
@@ -471,15 +490,19 @@ function Sale({ game, pending }: { game: GameView; pending: boolean }) {
 
 function Reveal({ round, players, seat }: { round: Round; players: Player[]; seat: number }) {
   const { t, money } = useText()
+  const reduced = useReducedMotion()
   return (
     <div className={'market reveal count-' + round.trades.length} data-testid="reveal">
       {[...round.trades].reverse().map(({ seat: i, home, amount }, j) => (
         <motion.div
           key={i + '-' + home}
           className={'trade' + (seat === i ? ' own' : '')}
-          initial={{ rotateY: 80, opacity: 0 }}
+          initial={reduced ? false : { rotateY: 80, opacity: 0 }}
           animate={{ rotateY: 0, opacity: 1 }}
-          transition={{ delay: j * 0.06, duration: 0.3 }}
+          transition={{
+            delay: round.phase === 'buy' ? 0.59 - j * 0.055 : j * 0.06,
+            duration: 0.26,
+          }}
         >
           <div className="sold-name">{seat === i ? t('Ty', 'You') : players[i].name}</div>
           {home ? (

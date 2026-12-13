@@ -1,6 +1,7 @@
 import { Component, createRef } from 'react'
 import type { GameView } from '../game/engine'
 import { playSound, silence } from './sound'
+import { flyCard, liftCard } from './cardFlights'
 import { tableEvents } from './tableEvents'
 import './effects.css'
 
@@ -14,6 +15,7 @@ interface Snapshot {
   events: ReturnType<typeof tableEvents>
   motion: boolean
   origin?: DOMRect
+  cards: ReturnType<typeof liftCard>[]
 }
 
 const impact = 150
@@ -64,10 +66,21 @@ function strike(gavel: SVGSVGElement, origin?: DOMRect) {
   )
 }
 
-// React removes the bidding controls during the same commit that changes
-// the seat status. Capture geometry while the old controls are still present.
+// React removes the bidding controls and dealt cards during the same commit
+// that changes the seats. Capture geometry while the old table is still present.
 export class TableEffects extends Component<Props, object, Snapshot | null> {
   private layer = createRef<HTMLDivElement>()
+  private flights = new Set<Animation>()
+
+  private clearFlights = () => {
+    for (const animation of this.flights) animation.cancel()
+    this.flights.clear()
+    this.layer.current?.replaceChildren()
+  }
+
+  componentDidMount() {
+    window.addEventListener('resize', this.clearFlights)
+  }
 
   getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const { game, paused, seat } = this.props
@@ -75,19 +88,25 @@ export class TableEffects extends Component<Props, object, Snapshot | null> {
     const events = tableEvents(previous.game, game, seat)
     const motion =
       !matchMedia('(prefers-reduced-motion: reduce)').matches && !!Element.prototype.animate
-    const board = this.layer.current?.parentElement
+    const board = this.layer.current!.parentElement!
     const origin =
       motion && events.bidder === seat
-        ? board?.querySelector('.bid-controls .auction-gavel')?.getBoundingClientRect()
+        ? board.querySelector('.bid-controls .auction-gavel')?.getBoundingClientRect()
         : undefined
-    return { events, motion, origin }
+    const cards = motion ? events.deliveries.map(({ home }) => liftCard(board, home)) : []
+    return { events, motion, origin, cards }
   }
 
-  componentDidUpdate(_previous: Props, _state: object, snapshot?: Snapshot | null) {
+  componentDidUpdate(previous: Props, _state: object, snapshot?: Snapshot | null) {
+    const { game, paused, seat } = this.props
+    if (paused || game.round !== previous.game.round || game.phase !== previous.game.phase) {
+      this.clearFlights()
+      silence()
+    }
     if (!snapshot) return
-    const { events, motion, origin } = snapshot
-    const { seat } = this.props
-    const board = this.layer.current!.parentElement!
+    const { events, motion, origin, cards } = snapshot
+    const layer = this.layer.current!
+    const board = layer.parentElement!
     if (events.bidder !== null) {
       const local = events.bidder === seat
       const gavel = board.parentElement?.querySelector<SVGSVGElement>(
@@ -108,14 +127,35 @@ export class TableEffects extends Component<Props, object, Snapshot | null> {
         )
       }
     }
+    events.deliveries.forEach((delivery, index) => {
+      const { seat: to, winner } = delivery
+      const mine = to === seat
+      const target = board.querySelector<HTMLElement>(`.seat[data-seat="${to}"]`)
+      const card = cards[index]
+      const delay = motion ? index * 190 : index * 90
+      const duration = motion && card ? (winner ? 640 : 530) : 0
+      if (card && target) {
+        for (const animation of flyCard(layer, card, target, winner, delay, duration)) {
+          this.flights.add(animation)
+          const remove = () => this.flights.delete(animation)
+          animation.finished.then(remove, remove)
+        }
+      }
+      if (duration) playSound('slide', delay, mine ? 1 : 0.6)
+      const landing = delay + duration * 0.87
+      playSound('land', landing, mine ? 1 : 0.6)
+      if (winner && mine) playSound('win', landing + 40)
+    })
     if (events.myTurn) playSound('turn', events.dealt ? 100 : 310)
-    if (events.dealt || events.deliveries.length) playSound('slide')
+    if (events.dealt) playSound('slide')
     if (events.locked) playSound('lock')
     if (events.sold) playSound('land', 240)
     if (events.finished) playSound('finish')
   }
 
   componentWillUnmount() {
+    window.removeEventListener('resize', this.clearFlights)
+    this.clearFlights()
     silence()
   }
 

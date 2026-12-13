@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { currentPlayer, expect, humanRoom, move, start, test } from './people'
+import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
 
 interface Cues {
   strikes: number
@@ -66,4 +66,71 @@ test('one impact per accepted bid, with independent sound and motion controls', 
   expect((await readCues(second)).strikes).toBe(before.strikes + 1)
   expect((await readCues(second)).audio).toEqual(muted.audio)
   await expect.poll(() => attacks(first)).toBe(2)
+})
+
+test('each home lands at its buyer, even when two are awarded together', async ({ person }) => {
+  const host = await person({ screen: 'phone' })
+  const guest = await person({ relay: true })
+  const still = await person({ screen: 'compact' })
+  const pages = [host, guest, still]
+  for (const p of [host, guest]) {
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    // Hold only the decorative copy. The next player must remain free to act.
+    await p.addInitScript(() => {
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args)
+        if (this.matches('.in-flight')) animation.pause()
+        return animation
+      }
+    })
+  }
+  await humanRoom(pages)
+  await start(pages)
+  const ranks = await host.locator('.market .property-rank').allTextContents()
+  const winner = pages.indexOf(await currentPlayer(pages))
+  const low = (winner + 1) % pages.length
+  const next = (winner + 2) % pages.length
+  await move(pages, 'bid')
+  await move(pages, 'pass')
+  await expect(host.locator('.in-flight')).toHaveCount(1)
+  await expect(host.locator('.in-flight')).toHaveAttribute('data-to-seat', String(low))
+  await expect(pages[next].getByTestId('pass')).toBeEnabled()
+  await fits(host)
+  await move(pages, 'pass')
+
+  for (const p of [host, guest]) {
+    const cards = p.locator('.in-flight')
+    await expect(cards).toHaveCount(3)
+    await expect(cards.locator('.property-rank')).toHaveText(ranks)
+    await expect(p.locator('.winning-card')).toHaveAttribute('data-to-seat', String(winner))
+    const paths = await cards.evaluateAll((elements) =>
+      elements.map((card) => {
+        const animation = card.getAnimations()[0]
+        const { delay = 0, endTime } = animation.effect!.getComputedTiming()
+        animation.currentTime = Number(endTime) - 0.1
+        const seat = card.getAttribute('data-to-seat')
+        const icon = document.querySelector(`.seat[data-seat="${seat}"] .seat-status svg`)!
+        const a = card.getBoundingClientRect()
+        const b = icon.getBoundingClientRect()
+        const distance = Math.hypot(
+          a.x + a.width / 2 - b.x - b.width / 2,
+          a.y + a.height / 2 - b.y - b.height / 2,
+        )
+        return { seat: Number(seat), distance, delay }
+      }),
+    )
+    expect(paths.map((path) => path.seat)).toEqual([low, next, winner])
+    expect(paths.every((path) => path.distance < 2)).toBe(true)
+    expect(paths[2].delay).toBeGreaterThan(paths[1].delay)
+  }
+  await expect(still.getByTestId('reveal')).toBeVisible()
+  await expect(still.locator('.in-flight')).toHaveCount(0)
+  await expect(still.locator('.seat[data-winner] .seat-status')).toHaveText(ranks[2])
+  await expect(pages[winner].locator('.auction-result')).toContainText('je tvůj!')
+  await expect(pages[low].locator('.auction-result')).toContainText(
+    ['Kuba', 'Bára', 'Ondra'][winner],
+  )
+  await advance(host)
+  for (const p of pages) await expect(p.locator('.in-flight, .seat[data-winner]')).toHaveCount(0)
 })
