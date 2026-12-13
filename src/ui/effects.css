@@ -53,6 +53,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (max-width: 420px) {
+  .table-caption.auction-result h2 {
+    font-size: min(5.4vw, 23px);
+  }
+}
 .seat-status svg {
   transform-origin: center;
 }

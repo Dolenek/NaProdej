@@ -22,6 +22,8 @@ for (const mode of ['classic', 'shortage'] as const) {
     for (let i = 7; i < 28; i++) await plus.click()
     await expect(winner.locator('output')).toHaveText('28 000 $')
     await expect(plus).toBeDisabled()
+    await winner.setViewportSize({ width: 568, height: 320 })
+    await fits(winner)
     await move(players, 'bid')
 
     await expect(first.getByTestId('bid')).toBeDisabled()

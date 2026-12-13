@@ -20,7 +20,7 @@
   padding-right: 36px;
 }
 .invite-panel h2 {
-  font-size: clamp(34px, 4vw, 48px);
+  font-size: clamp(27px, 3vw, 36px);
 }
 .invite-panel .variant {
   margin-top: 16px;
@@ -70,7 +70,7 @@
   justify-content: space-between;
 }
 .roster-heading h3 {
-  font-size: 27px;
+  font-size: 24px;
 }
 .roster-heading h3 span {
   color: var(--muted);
@@ -221,7 +221,7 @@
     padding: 18px 19px;
   }
   .invite-panel h2 {
-    font-size: 27px;
+    font-size: 23px;
   }
   .invite-panel > h2 + .help {
     display: none;
@@ -248,7 +248,7 @@
     height: 32px;
   }
   .roster-heading h3 {
-    font-size: 22px;
+    font-size: 19px;
   }
   .lobby-start .btn {
     min-height: 44px;

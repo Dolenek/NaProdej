@@ -80,7 +80,7 @@ export async function fits(page: Page) {
     // A card can collapse to its border, or its price can overlap the next
     // column, without the page itself ever overflowing.
     const cards = document.querySelectorAll('.market > div, .hand-card')
-    const amounts = document.querySelectorAll('.trade-amount')
+    const amounts = document.querySelectorAll('.trade-amount, .stepper output')
     const clipped = [
       ...Array.from(cards).filter((card) => card.clientWidth < 34),
       ...Array.from(amounts).filter((price) => price.scrollWidth > price.clientWidth + 1),

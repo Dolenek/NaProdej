@@ -103,9 +103,15 @@ export function Header({
         >
           {sound ? <Volume2 /> : <VolumeX />}
         </button>
-        <button className="tool language" title={locale} aria-label={locale} onClick={toggleLang}>
+        <button
+          className="tool language"
+          lang={t('en', 'cs')}
+          title={locale}
+          aria-label={locale}
+          onClick={toggleLang}
+        >
           <Globe2 />
-          {t('CS', 'EN')}
+          {t('English', 'Česky')}
         </button>
         {!home && (
           <button
