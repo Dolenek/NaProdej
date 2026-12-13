@@ -90,6 +90,7 @@ for (const { size, mode, route, rounds, cards } of games) {
           expect(p.locator('[data-phase=sell]')).toHaveAttribute('data-round', String(sales)),
         ),
       )
+      let offers: (string | null)[] | undefined
       if (!(await host.getByTestId('reveal').count())) {
         const sellers = (
           await Promise.all(
@@ -97,7 +98,11 @@ for (const { size, mode, route, rounds, cards } of games) {
           )
         ).filter((p): p is Page => !!p)
         expect(sellers.length).toBeGreaterThanOrEqual(2)
-        await expect(host.getByTestId('market').locator('[data-check]')).toHaveCount(sellers.length)
+        const checks = host.getByTestId('market').locator('[data-check]')
+        await expect(checks).toHaveCount(sellers.length)
+        offers = await checks.evaluateAll((items) =>
+          items.map((item) => item.getAttribute('data-check')),
+        )
         await Promise.all(
           sellers.map(async (p) => {
             await expect(p.getByTestId('sell')).toBeDisabled()
@@ -132,6 +137,13 @@ for (const { size, mode, route, rounds, cards } of games) {
         )
       }
       await expect(host.getByTestId('reveal')).toBeVisible()
+      // The recap shows the highest sale first. Keep duplicates and void checks.
+      if (offers) {
+        const paid = await host
+          .locator('[data-payout]')
+          .evaluateAll((items) => items.map((item) => item.getAttribute('data-payout')))
+        expect(paid).toEqual(offers.reverse())
+      }
       if (sales === 1) {
         await Promise.all(
           players.map(async (p) => {

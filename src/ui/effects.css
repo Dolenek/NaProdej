@@ -110,6 +110,37 @@
   .card-back {
     animation: lock-card 320ms ease-out;
   }
+  .trade-amount[data-payout] {
+    animation: stamp-check 250ms 400ms backwards;
+  }
+  .results > svg {
+    transform-origin: 50% 92%;
+    animation: award-cup 650ms ease-out;
+  }
+  @keyframes stamp-check {
+    from {
+      opacity: 0;
+      transform: translateY(-5px) scale(1.3) rotate(-5deg);
+    }
+    36% {
+      opacity: 1;
+      transform: scale(0.94);
+    }
+  }
+  @keyframes award-cup {
+    from {
+      transform: translateY(3px) scale(0.65) rotate(-12deg);
+    }
+    34% {
+      transform: translateY(-7px) scale(1.15) rotate(8deg);
+    }
+    60% {
+      transform: translateY(2px) scale(0.96) rotate(-5deg);
+    }
+    82% {
+      transform: rotate(2deg);
+    }
+  }
   @keyframes mark-card {
     from {
       scale: 0.6;

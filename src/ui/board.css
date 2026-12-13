@@ -246,6 +246,34 @@
   outline: 3px solid var(--gold);
   outline-offset: 1px;
 }
+.trade-amount[data-payout] {
+  position: relative;
+  justify-self: center;
+  width: min(96%, 5.2em);
+  margin-top: 2px;
+  padding: 0.13em 0;
+  font-size: min(21cqw, clamp(19px, 3vh, 29px));
+  color: #154e40;
+  background: repeating-radial-gradient(ellipse at center, #1a85531a 0 1px, transparent 1px 4px)
+    #e3efc8;
+  border-radius: 2px;
+  box-shadow: 0 2px #092a35;
+}
+.trade-amount[data-payout]::before {
+  content: '';
+  position: absolute;
+  inset: 0 7%;
+  border-inline: 1px dashed currentColor;
+  opacity: 0.5;
+}
+.own .trade-amount[data-payout]:not([data-payout='0']) {
+  background-color: var(--gold);
+  color: var(--ink);
+}
+.trade-amount[data-payout='0'] {
+  background-color: #ffe7c0;
+  color: #9e2916;
+}
 .no-home {
   display: grid;
   place-items: center;
@@ -902,6 +930,9 @@
   }
   .trade-amount {
     font-size: min(24cqw, 19px);
+  }
+  .trade-amount[data-payout] {
+    font-size: min(21cqw, 19px);
   }
   .pocket button {
     font-size: 14px;

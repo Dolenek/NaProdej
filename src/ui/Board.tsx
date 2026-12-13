@@ -510,7 +510,11 @@ function Reveal({ round, players, seat }: { round: Round; players: Player[]; sea
           ) : (
             <div className="no-home">{t('Bez domu', 'No property')}</div>
           )}
-          <strong className="trade-amount">
+          <strong
+            className="trade-amount"
+            data-payout={round.phase === 'sell' ? amount : undefined}
+            title={round.phase === 'sell' && !amount ? t('Neplatný šek', 'Void check') : undefined}
+          >
             {amount === 0 ? '' : round.phase === 'sell' ? '+' : '−'}
             {money(amount)}
           </strong>

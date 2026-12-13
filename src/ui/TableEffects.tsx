@@ -149,7 +149,7 @@ export class TableEffects extends Component<Props, object, Snapshot | null> {
     if (events.myTurn) playSound('turn', events.dealt ? 100 : 310)
     if (events.dealt) playSound('slide')
     if (events.locked) playSound('lock')
-    if (events.sold) playSound('land', 240)
+    if (events.sold) playSound('land', motion ? 490 : 110)
     if (events.finished) playSound('finish')
   }
 
