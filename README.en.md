@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="README.md">Česky</a>　·　<strong>English</strong>　·　<a href="docs/DEPLOY.md">Linux deployment (Czech)</a>
+  <a href="README.md">Česky</a>　·　<strong>English</strong>
 </p>
 
 <h1 align="center">NaProdej</h1>
@@ -11,7 +11,7 @@ One player opens a private room and shares a link or a six-digit code. Their bro
 
 ## Would you pay $6,000 for the château?
 
-Your $2,000 is already on the table. Klára just bid $5,000. Pass now and you get the wagon plus $1,000 back. Put in another $4,000 and you take the lead. How much will the château fetch when it’s time to sell?
+Your <span>$</span>2,000 is already on the table. Klára just bid <span>$</span>5,000. Pass now and you get the wagon plus <span>$</span>1,000 back. Put in another <span>$</span>4,000 and you take the lead. How much will the château fetch when it’s time to sell?
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-en.webp">

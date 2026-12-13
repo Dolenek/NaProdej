@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>Česky</strong>　·　<a href="README.en.md">English</a>　·　<a href="docs/DEPLOY.md">Nasazení na Linux</a>
+  <strong>Česky</strong>　·　<a href="README.en.md">English</a>
 </p>
 
 <h1 align="center">NaProdej</h1>
@@ -11,7 +11,7 @@ Jeden z vás otevře místnost a pošle ostatním odkaz nebo šestimístný kód
 
 ## Dal bys za zámek šest tisíc?
 
-Na stole máš 2 000 $. Klára právě nabídla 5 000 $. Když odstoupíš, získáš maringotku a tisícovka se ti vrátí. Přidej další 4 000 $ a vedeš. Teď už jen odhadnout, za kolik pak zámek prodáš.
+Na stole máš 2 000 <span>$</span>. Klára právě nabídla 5 000 <span>$</span>. Když odstoupíš, získáš maringotku a tisícovka se ti vrátí. Přidej další 4 000 <span>$</span> a vedeš. Teď už jen odhadnout, za kolik pak zámek prodáš.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/table-cs.webp">
