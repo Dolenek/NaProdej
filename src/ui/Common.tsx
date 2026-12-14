@@ -173,6 +173,12 @@ export function Rules() {
           'Buy low and sell high. Your final score is the total value of your bills and checks.',
         )}
       </p>
+      <p>
+        {t(
+          'Na tah máš 30 sekund. Když čas vyprší, v dražbě automaticky odstoupíš. Při prodeji se za tebe prodá dům s nejnižším číslem, pokud jsi ještě nepotvrdil svou volbu.',
+          'You have 30 seconds to act. When time runs out, you pass in the auction. During a sale, your lowest-numbered property is sold unless you’ve locked in a choice.',
+        )}
+      </p>
       <details className="catalogue" onToggle={(e) => showGallery(e.currentTarget.open)}>
         <summary>
           <Images size={18} />

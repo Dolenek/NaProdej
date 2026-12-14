@@ -12,6 +12,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Timer,
   Trophy,
   Wallet,
   WifiOff,
@@ -66,6 +67,32 @@ function YourTurn() {
       <svg viewBox="0 0 30 32" aria-hidden="true">
         <path d="M3 9 15 0l3 5L4 12ZM6 15l21-2 1 6-22-1ZM4 21l13 6-3 5-12-8Z" />
       </svg>
+    </span>
+  )
+}
+
+function TurnClock({ endsAt, active }: { endsAt: number; active: boolean }) {
+  const { t } = useText()
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)))
+  useEffect(() => {
+    let timer: number
+    const tick = () => {
+      const remaining = Math.max(0, endsAt - Date.now())
+      setSeconds(Math.ceil(remaining / 1000))
+      if (remaining > 0) timer = window.setTimeout(tick, remaining % 1000 || 1000)
+    }
+    tick()
+    return () => clearTimeout(timer)
+  }, [endsAt])
+
+  return (
+    <span
+      role="timer"
+      aria-label={t('Zbývající čas na tah', 'Time left to act')}
+      className={'turn-clock' + (active && seconds <= 5 ? ' urgent' : '')}
+    >
+      <Timer aria-hidden="true" />
+      0:{String(seconds).padStart(2, '0')}
     </span>
   )
 }
@@ -145,6 +172,13 @@ export function Board(props: BoardProps) {
               </h2>
               {!between && (
                 <p>
+                  {view.turnEndsAt != null && !waiting && (
+                    <TurnClock
+                      key={view.turnEndsAt}
+                      endsAt={view.turnEndsAt}
+                      active={canAct && !pending}
+                    />
+                  )}
                   {buying
                     ? minimumBid(game.players) === 1
                       ? canAct

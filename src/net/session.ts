@@ -6,13 +6,17 @@ import {
   backToLobby,
   createTable,
   disconnect,
+  expireTurn,
   join,
   makePlayer,
+  needsMove,
   paused,
+  pauseTurn,
   project,
   removeOrReplace,
   start,
   submit,
+  syncTurnClock,
 } from '../game/table'
 import type { Command, Table, TableView } from '../game/table'
 import { HOST, HOST_WAIT } from './constants'
@@ -45,6 +49,14 @@ interface Snapshot {
 
 const fresh = (): Snapshot => ({ view: null, status: 'home', routes: {}, pending: false })
 const solo = 'solo'
+
+// Guests' wall clocks may differ from the host's. Only the host adjudicates
+// the deadline, guests count down the remaining time at transmission.
+function localView(view: TableView, sentAt: number): TableView {
+  if (view.turnEndsAt == null) return view
+  return { ...view, turnEndsAt: Date.now() + (view.turnEndsAt - sentAt) }
+}
+
 export const defaultProfile = (): Profile => ({
   name: preference('name'),
   avatar: Number(preference('avatar', '0')) || 0,
@@ -190,6 +202,7 @@ export class Session {
         },
         interrupted: () => {
           clearTimeout(this.timer)
+          if (this.table) pauseTurn(this.table)
           this.clearPending()
           this.update({ status: 'retry', routes: {} })
         },
@@ -223,7 +236,11 @@ export class Session {
   private sendView(id: string, change: 'full' | 'turn' = 'full') {
     if (!this.table?.players.some((p) => p.id === id)) return
     const view = project(this.table, id)
-    this.network?.send(id, change === 'turn' ? turnUpdate(view) : { type: 'state', view })
+    const sentAt = Date.now()
+    this.network?.send(
+      id,
+      change === 'turn' ? { ...turnUpdate(view), sentAt } : { type: 'state', view, sentAt },
+    )
   }
 
   private receive(id: string, message: GameMessage) {
@@ -245,7 +262,7 @@ export class Session {
       if (message.type === 'turn') {
         if (current && message.revision <= current.revision) return
         const view = applyTurn(current, message)
-        if (view) this.update({ view })
+        if (view) this.update({ view: localView(view, message.sentAt) })
         else this.network?.send(HOST, { type: 'sync' })
       } else if (message.type === 'state' && message.view?.code === this.ticket?.code) {
         if (
@@ -254,7 +271,11 @@ export class Session {
           message.view.revision < current.revision
         )
           return
-        this.update({ view: message.view, status: 'online', deadline: undefined })
+        this.update({
+          view: localView(message.view, message.sentAt),
+          status: 'online',
+          deadline: undefined,
+        })
       } else if (message.type === 'ack' && message.id === this.pending) {
         this.clearPending()
         if (!message.ok) this.update({ error: 'stale' })
@@ -278,6 +299,7 @@ export class Session {
     const t = this.table
     if (!t) return
     t.revision++
+    syncTurnClock(t)
     if (!t.game?.between) t.revealAt = null
     else if (!t.revealAt) t.revealAt = Date.now() + (t.game.phase === 'buy' ? 3200 : 4300)
     this.save()
@@ -305,22 +327,18 @@ export class Session {
       return
     }
     // Render bot turns separately so each action is visible to the table.
-    const seat = t.players.findIndex(
-      (p, i) =>
-        p.bot &&
-        (g.phase === 'buy'
-          ? g.turn === i
-          : g.players[i].hand.length > 0 && g.players[i].chosen === null),
-    )
-    if (seat < 0) return
-    this.timer = window.setTimeout(
-      () => {
-        const view = project(t, t.players[seat].id)
-        const action = chooseMove(view.game!, seat)
-        if (action && play(g, seat, action)) this.publish('turn')
-      },
-      g.phase === 'buy' ? 750 : 450,
-    )
+    const seat = t.players.findIndex((p, i) => p.bot && needsMove(g, i))
+    const botDelay = seat < 0 ? Infinity : g.phase === 'buy' ? 750 : 450
+    const remaining = t.turnEndsAt == null ? Infinity : Math.max(0, t.turnEndsAt - Date.now())
+    const delay = Math.min(botDelay, remaining)
+    if (!Number.isFinite(delay)) return
+    this.timer = window.setTimeout(() => {
+      if (expireTurn(t)) return this.publish('turn')
+      if (seat < 0) return this.schedule()
+      const view = project(t, t.players[seat].id)
+      const action = chooseMove(view.game!, seat)
+      if (action && play(g, seat, action)) this.publish('turn')
+    }, delay)
   }
 
   private clearPending() {

@@ -83,7 +83,7 @@ export const command = z.object({
 })
 export type GameMessage =
   | { type: 'play'; command: z.infer<typeof command> }
-  | { type: 'state'; view: TableView }
-  | TurnUpdate
+  | { type: 'state'; view: TableView; sentAt: number }
+  | (TurnUpdate & { sentAt: number })
   | { type: 'ack'; id: string; ok: boolean }
   | { type: 'sync' }
