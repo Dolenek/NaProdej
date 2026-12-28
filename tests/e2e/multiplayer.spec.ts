@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
 import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
 
-function usage(pages: Page[]) {
+async function usage(pages: Page[]) {
   // Count each direction at every client. A forwarded message is counted once
   // on the server's input and once on its output. No HTTP, TCP or TLS headers.
-  const bytes = { control: 0, relay: 0 }
+  const bytes = { control: 0, relay: 0, direct: 0 }
   const record = ({ payload }: { payload: string | Buffer }) => {
     const { op, route, reason } = JSON.parse(payload.toString())
     if (op === 'error') console.error('Room error:', reason)
@@ -16,7 +16,30 @@ function usage(pages: Page[]) {
       ws.on('framesent', record)
       ws.on('framereceived', record)
     })
-  return bytes
+  await Promise.all(
+    pages.map((page) =>
+      page.addInitScript(() => {
+        if (!window.RTCDataChannel) return
+        const send = RTCDataChannel.prototype.send
+        const encoder = new TextEncoder()
+        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: string | ArrayBuffer) {
+          const size = typeof data === 'string' ? encoder.encode(data).length : data.byteLength
+          Reflect.apply(send, this, [data])
+          window.directBytes = (window.directBytes ?? 0) + size
+        } as typeof send
+      }),
+    ),
+  )
+  return async () => {
+    const sent = await Promise.all(pages.map((p) => p.evaluate(() => window.directBytes ?? 0)))
+    return { ...bytes, direct: sent.reduce((sum, n) => sum + n, 0) }
+  }
+}
+
+declare global {
+  interface Window {
+    directBytes?: number
+  }
 }
 
 const games = [
@@ -40,7 +63,7 @@ for (const { size, mode, route, rounds, cards } of games) {
       ),
     )
     const host = players[0]
-    const bytes = usage(players)
+    const measure = await usage(players)
     await humanRoom(players, mode)
     const relays = route === 'relay' ? size - 1 : route === 'mixed' ? 1 : 0
     await expect(host.locator('[data-route=relay]')).toHaveCount(relays)
@@ -161,10 +184,13 @@ for (const { size, mode, route, rounds, cards } of games) {
     for (const p of players.slice(1))
       expect(await p.getByTestId('score').allTextContents()).toEqual(rows)
     await Promise.all(players.map(fits))
+    const bytes = await measure()
     if (route === 'direct') expect(bytes.relay).toBe(0)
     else expect(bytes.relay).toBeGreaterThan(0)
+    if (route === 'relay') expect(bytes.direct).toBe(0)
+    else expect(bytes.direct).toBeGreaterThan(0)
     console.log(info.title, bytes)
-    await info.attach('WebSocket payload (bytes)', {
+    await info.attach('Network payload (bytes)', {
       body: JSON.stringify(bytes),
       contentType: 'application/json',
     })
