@@ -2,6 +2,7 @@ import type { Server } from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { HOST, HOST_WAIT, MAX_SEATS } from '../src/net/constants.ts'
+import { addressed, unpack } from '../src/net/frames.ts'
 import { incoming, protocolPath, VERSION } from '../src/net/protocol.ts'
 import type { Failure, Notification, Packet, PeerInfo } from '../src/net/protocol.ts'
 
@@ -20,10 +21,10 @@ interface Room {
   expires: number | null
 }
 
-function send(socket: WebSocket | undefined, message: Notification | Buffer) {
+function send(socket: WebSocket | undefined, message: Notification | Uint8Array) {
   if (socket?.readyState !== WebSocket.OPEN) return
   if (socket.bufferedAmount > 512 * 1024) return socket.terminate()
-  socket.send(Buffer.isBuffer(message) ? message : JSON.stringify(message))
+  socket.send(message instanceof Uint8Array ? message : JSON.stringify(message))
 }
 
 function reject(socket: WebSocket | undefined, reason: Failure) {
@@ -184,20 +185,14 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         if (!connection || !Buffer.isBuffer(bytes)) return reject(ws, 'invalid')
         const { room, member } = connection
         if (ws !== member.socket || !room.members.has(member.info.id)) return
-        // Only the host's end carries a four-byte guest address. Guests
-        // cannot choose a recipient or supply another sender's address.
+        // Signaling and game frames share the same room and rate limits.
+        // The socket determines a guest's identity and only possible peer.
         const host = member === room.host
-        const size = bytes.length - (host ? 4 : 0)
-        if (size <= 0 || size > 24576) return reject(ws, 'invalid')
-        const to = host ? String(bytes.readUInt32BE()) : HOST
-        if (!hasCapacity(to)) return reject(ws, 'busy')
-        if (host) send(room.members.get(to)?.socket, bytes.subarray(4))
-        else {
-          const frame = Buffer.allocUnsafe(size + 4)
-          frame.writeUInt32BE(Number(member.info.id))
-          bytes.copy(frame, 4)
-          send(room.host.socket, frame)
-        }
+        const frame = unpack(bytes, host)
+        if (!frame) return reject(ws, 'invalid')
+        if (!hasCapacity(frame.id)) return reject(ws, 'busy')
+        if (host) send(room.members.get(frame.id)?.socket, frame.data)
+        else send(room.host.socket, addressed(member.info.id, frame.data))
         return
       }
       let value: unknown
@@ -213,7 +208,7 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         return
       }
       const packet = parsed.data
-      if (!hasCapacity(packet.op === 'send' ? packet.to : undefined)) {
+      if (!hasCapacity()) {
         reject(ws, 'busy')
         return
       }
@@ -230,18 +225,6 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
       if (packet.op === 'leave') {
         left = true
         ws.close(1000)
-        return
-      }
-      if (packet.op === 'send') {
-        const target = room.members.get(packet.to)
-        // No guest-to-guest signaling or cross-room routing.
-        if (!target || target === member || (member !== room.host && target !== room.host)) return
-        send(target.socket, {
-          op: 'receive',
-          from: member.info.id,
-          route: packet.route,
-          data: packet.data,
-        })
         return
       }
       if (member !== room.host) return

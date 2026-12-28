@@ -1,24 +1,31 @@
 import type { Page } from '@playwright/test'
+import { FALLBACK, SIGNAL, unpack } from '../../src/net/frames'
 import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
 
 async function usage(pages: Page[]) {
   // Count each direction at every client. A forwarded message is counted once
   // on the server's input and once on its output. No HTTP, TCP or TLS headers.
   const bytes = { control: 0, relay: 0, direct: 0 }
-  const record = ({ payload }: { payload: string | Buffer }) => {
-    if (Buffer.isBuffer(payload)) {
-      bytes.relay += payload.byteLength
-      return
+  const record =
+    (host: boolean) =>
+    ({ payload }: { payload: string | Buffer }) => {
+      if (Buffer.isBuffer(payload)) {
+        const frame = unpack(payload, host)
+        if (!frame) throw new Error('Malformed WebSocket frame')
+        const tag = frame.data[0]
+        bytes[tag === SIGNAL || tag === FALLBACK ? 'control' : 'relay'] += payload.byteLength
+        return
+      }
+      const { op, reason } = JSON.parse(payload)
+      if (op === 'error') console.error('Room error:', reason)
+      bytes.control += Buffer.byteLength(payload)
     }
-    const { op, reason } = JSON.parse(payload)
-    if (op === 'error') console.error('Room error:', reason)
-    bytes.control += Buffer.byteLength(payload)
-  }
   for (const p of pages)
     p.on('websocket', (ws) => {
       if (!ws.url().endsWith('/socket')) return
-      ws.on('framesent', record)
-      ws.on('framereceived', record)
+      const count = record(p === pages[0])
+      ws.on('framesent', count)
+      ws.on('framereceived', count)
     })
   await Promise.all(
     pages.map((page) =>

@@ -2,7 +2,7 @@ import { z } from 'zod/mini'
 import type { TableView } from '../game/table.ts'
 import type { TurnUpdate } from './updates.ts'
 
-export const VERSION = 2
+export const VERSION = 3
 export const protocolPath = '/socket'
 export const identity = z.object({
   name: z.string().check(z.trim(), z.minLength(1), z.maxLength(18), z.regex(/^[^\p{Cc}\p{Cf}]+$/u)),
@@ -16,12 +16,6 @@ export const incoming = z.discriminatedUnion('op', [
     profile: identity,
     code: z.optional(z.string().check(z.regex(/^\d{6}$/))),
     token: z.optional(z.string().check(z.length(48))),
-  }),
-  z.object({
-    op: z.literal('send'),
-    to: peerId,
-    route: z.enum(['signal', 'fallback']),
-    data: z.string().check(z.maxLength(24576)),
   }),
   z.object({ op: z.literal('lock'), locked: z.boolean() }),
   z.object({ op: z.literal('remove'), id: peerId, reason: z.enum(['removed', 'full', 'started']) }),
@@ -59,7 +53,6 @@ export type Notification =
     }
   | { op: 'joined'; peer: PeerInfo }
   | { op: 'left'; id: string; permanent: boolean }
-  | { op: 'receive'; from: string; route: 'signal' | 'fallback'; data: string }
   | { op: 'error'; reason: Failure }
 
 export const command = z.object({

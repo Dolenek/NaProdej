@@ -1,5 +1,8 @@
 import { HOST, HOST_WAIT } from './constants'
 import { decode, encode } from './codec'
+import { addressed, FALLBACK, MAX_FRAME, SIGNAL, unpack } from './frames'
+import { decodeSignal, encodeSignal } from './signals'
+import type { Signal } from './signals'
 import { VERSION, protocolPath } from './protocol'
 import type {
   Failure,
@@ -29,8 +32,6 @@ interface Pair {
   timeout?: number
   route?: Route
 }
-
-type Signal = { description: RTCSessionDescriptionInit } | { ice: RTCIceCandidateInit }
 
 /** One socket per person for presence/signaling. Each guest negotiates just
  * one data channel, to the host. A failing pair can switch to relay alone. */
@@ -73,11 +74,13 @@ export class Transport {
     ws.onmessage = (event) => {
       if (this.stopped || ws !== this.socket) return
       if (event.data instanceof ArrayBuffer) {
-        const host = this.ticket?.id === HOST
-        if (host && event.data.byteLength < 4) return
-        const from = host ? String(new DataView(event.data).getUint32(0)) : HOST
-        const pair = this.connections.get(from)
-        if (pair?.route === 'relay') this.receive(pair, new Uint8Array(event.data, host ? 4 : 0))
+        const frame = unpack(new Uint8Array(event.data), this.ticket?.id === HOST)
+        if (!frame) return
+        const pair = this.connections.get(frame.id)
+        if (!pair) return
+        if (frame.data[0] === FALLBACK) this.relay(pair, false)
+        else if (frame.data[0] === SIGNAL) void this.signal(pair, frame.data)
+        else if (pair.route === 'relay') this.receive(pair, frame.data)
         return
       }
       const packet: Notification = JSON.parse(event.data)
@@ -97,11 +100,6 @@ export class Transport {
       } else if (packet.op === 'error') {
         this.stop(false)
         this.handlers.failed(packet.reason)
-      } else {
-        const pair = this.connections.get(packet.from)
-        if (!pair) return
-        if (packet.route === 'fallback') this.relay(pair, false)
-        else if (packet.route === 'signal') void this.signal(pair, packet.data)
       }
     }
     ws.onclose = () => {
@@ -166,7 +164,7 @@ export class Transport {
 
   private relay(pair: Pair, notify = true) {
     if (!this.current(pair) || pair.route === 'relay') return
-    if (notify) this.post({ op: 'send', to: pair.peer.id, route: 'fallback', data: '' })
+    if (notify) this.forward(pair.peer.id, Uint8Array.of(FALLBACK))
     this.activate(pair, 'relay')
     pair.rtc?.close()
   }
@@ -212,7 +210,9 @@ export class Transport {
 
   private sendSignal(pair: Pair, signal: Signal) {
     if (!this.current(pair) || pair.route === 'relay') return
-    this.post({ op: 'send', to: pair.peer.id, route: 'signal', data: JSON.stringify(signal) })
+    const data = encodeSignal(signal)
+    if (data.length > MAX_FRAME) this.relay(pair)
+    else this.forward(pair.peer.id, data)
   }
 
   private async describe(pair: Pair) {
@@ -221,11 +221,11 @@ export class Transport {
     this.sendSignal(pair, { description: rtc.localDescription!.toJSON() })
   }
 
-  private async signal(pair: Pair, data: string) {
+  private async signal(pair: Pair, data: Uint8Array) {
     const rtc = pair.rtc
     if (!rtc || pair.route === 'relay') return
     try {
-      const signal: Signal = JSON.parse(data)
+      const signal = decodeSignal(data)
       if ('description' in signal) {
         const { description } = signal
         if (description.type !== (pair.peer.id === HOST ? 'offer' : 'answer')) return
@@ -241,7 +241,7 @@ export class Transport {
   }
 
   private receive(pair: Pair, data: Uint8Array) {
-    if (!this.current(pair) || data.length > 24576) return
+    if (!this.current(pair) || data.length > MAX_FRAME) return
     let message: GameMessage
     try {
       message = decode(data)
@@ -266,14 +266,12 @@ export class Transport {
       }
       this.relay(pair)
     }
+    return this.forward(id, data)
+  }
+
+  private forward(id: string, data: Uint8Array<ArrayBuffer>) {
     if (this.socket?.readyState !== WebSocket.OPEN) return false
-    if (id === HOST) this.socket.send(data)
-    else {
-      const frame = new Uint8Array(data.length + 4)
-      new DataView(frame.buffer).setUint32(0, Number(id))
-      frame.set(data, 4)
-      this.socket.send(frame)
-    }
+    this.socket.send(id === HOST ? data : addressed(id, data))
     return true
   }
 }

@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { attachRooms } from '../server/rooms'
+import { addressed, SIGNAL, unpack } from '../src/net/frames'
 import { VERSION } from '../src/net/protocol'
 import type { Notification, Packet } from '../src/net/protocol'
 
@@ -35,9 +36,7 @@ async function client(code?: string, token?: string) {
     else inbox.push(JSON.parse(buf.toString()))
   })
   function relay(id: string, value: string) {
-    const address = Buffer.alloc(4)
-    address.writeUInt32BE(Number(id))
-    ws.send(Buffer.concat([address, Buffer.from(value)]))
+    ws.send(addressed(id, Buffer.from(value)))
   }
   async function frame() {
     if (!frames.length) await once(ws, 'message')
@@ -74,7 +73,7 @@ describe('room service', () => {
     next.ws.send(Buffer.alloc(24577))
     expect((await next.next('error')).reason).toBe('invalid')
     await host.next('left')
-    host.ws.send(Buffer.alloc(4))
+    host.ws.send(Buffer.of(1))
     expect((await host.next('error')).reason).toBe('invalid')
   })
 
@@ -92,15 +91,15 @@ describe('room service', () => {
     const b = await client(code)
     const bw = await b.next('welcome')
     await host.next('joined')
-    a.send({ op: 'send', to: bw.ticket.id, route: 'signal', data: 'blocked' })
     a.relay(bw.ticket.id, 'guest cannot address another guest')
-    const incoming = await host.frame()
-    expect(incoming.readUInt32BE()).toBe(Number(aw.ticket.id))
-    expect(incoming.readUInt32BE(4)).toBe(Number(bw.ticket.id))
+    const incoming = unpack(await host.frame(), true)!
+    expect(incoming.id).toBe(aw.ticket.id)
+    expect(unpack(incoming.data, true)?.id).toBe(bw.ticket.id)
     expect(b.frames).toEqual([])
-    a.send({ op: 'send', to: 'host', route: 'signal', data: 'offer' })
-    const message = await host.next('receive')
-    expect(message).toEqual({ op: 'receive', route: 'signal', data: 'offer', from: aw.ticket.id })
+    const signal = Buffer.of(SIGNAL, 42)
+    a.ws.send(signal)
+    const message = unpack(await host.frame(), true)!
+    expect(message).toEqual({ id: aw.ticket.id, data: signal })
     expect(b.inbox).toEqual([])
     host.send({ op: 'lock', locked: true })
     host.relay(aw.ticket.id, 'fallback data')
@@ -151,7 +150,7 @@ describe('room service', () => {
     await guestClosed
     expect((await host.next('joined')).peer.id).toBe(seat.id)
     guest.ws.send(Buffer.from('still here'))
-    expect((await host.frame()).readUInt32BE()).toBe(Number(seat.id))
+    expect(unpack(await host.frame(), true)?.id).toBe(seat.id)
 
     const hostClosed = once(host.ws, 'close')
     const newHost = await client(ticket.code, ticket.token)
