@@ -1,35 +1,27 @@
-import { z } from 'zod'
+import { z } from 'zod/mini'
 import type { TableView } from '../game/table.ts'
 import type { TurnUpdate } from './updates.ts'
 
 export const VERSION = 2
 export const protocolPath = '/socket'
 export const identity = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(18)
-    .regex(/^[^\p{Cc}\p{Cf}]+$/u),
-  avatar: z.int().min(0).max(5),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(18), z.regex(/^[^\p{Cc}\p{Cf}]+$/u)),
+  avatar: z.int().check(z.gte(0), z.lte(5)),
 })
-const peerId = z.string().min(1).max(40)
+const peerId = z.string().check(z.minLength(1), z.maxLength(40))
 export const incoming = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('open'),
     version: z.int(),
     profile: identity,
-    code: z
-      .string()
-      .regex(/^\d{6}$/)
-      .optional(),
-    token: z.string().length(48).optional(),
+    code: z.optional(z.string().check(z.regex(/^\d{6}$/))),
+    token: z.optional(z.string().check(z.length(48))),
   }),
   z.object({
     op: z.literal('send'),
     to: peerId,
     route: z.enum(['signal', 'fallback']),
-    data: z.string().max(24576),
+    data: z.string().check(z.maxLength(24576)),
   }),
   z.object({ op: z.literal('lock'), locked: z.boolean() }),
   z.object({ op: z.literal('remove'), id: peerId, reason: z.enum(['removed', 'full', 'started']) }),
@@ -71,14 +63,14 @@ export type Notification =
   | { op: 'error'; reason: Failure }
 
 export const command = z.object({
-  id: z.string().min(1).max(64),
-  match: z.int().positive(),
-  revision: z.int().nonnegative(),
-  round: z.int().positive(),
+  id: z.string().check(z.minLength(1), z.maxLength(64)),
+  match: z.int().check(z.positive()),
+  revision: z.int().check(z.nonnegative()),
+  round: z.int().check(z.positive()),
   move: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('bid'), amount: z.int().min(1).max(28) }),
+    z.object({ kind: z.literal('bid'), amount: z.int().check(z.gte(1), z.lte(28)) }),
     z.object({ kind: z.literal('pass') }),
-    z.object({ kind: z.literal('sell'), home: z.int().min(1).max(30) }),
+    z.object({ kind: z.literal('sell'), home: z.int().check(z.gte(1), z.lte(30)) }),
   ]),
 })
 export type GameMessage =
