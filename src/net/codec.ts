@@ -9,7 +9,8 @@ const SYNC = 0,
   PLAY = 1,
   ACK = 2,
   STATE = 3,
-  TURN = 4
+  TURN = 4,
+  TURN_ACK = 5
 const phases = ['buy', 'sell', 'finished'] as const
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -94,12 +95,11 @@ function writeGame(out: number[], g: TurnUpdate['game']) {
   }
 }
 
-// Command ids are the four random uint32s produced by Session.act.
+// The table API uses strings, the transport uses a per-session counter.
 function writeId(out: number[], id: string) {
-  const words = id.split('-').map(Number)
-  if (words.length !== 4 || words.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffffffff))
-    throw new RangeError('Invalid command id')
-  for (const n of words) out.push(n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255)
+  const n = Number(id)
+  if (String(n) !== id) throw new RangeError('Invalid command id')
+  integer(out, n)
 }
 
 export function encode(message: GameMessage) {
@@ -128,7 +128,11 @@ export function encode(message: GameMessage) {
       for (const r of game.history) writeRound(out, r)
     }
   } else {
-    out.push(TURN)
+    if (message.accepted === undefined) out.push(TURN)
+    else {
+      out.push(TURN_ACK)
+      writeId(out, message.accepted)
+    }
     integer(out, message.match)
     integer(out, message.revision)
     integer(out, message.sentAt)
@@ -162,9 +166,6 @@ export function decode(data: Uint8Array): GameMessage {
   function readDeadline(sentAt: number) {
     const n = uint()
     return n === 0 ? null : sentAt + (n % 2 ? (n - 1) / 2 : -n / 2)
-  }
-  function id() {
-    return list(() => ((byte() * 256 + byte()) * 256 + byte()) * 256 + byte(), 4).join('-')
   }
   function readRound(): Round {
     const phase = byte() ? 'sell' : 'buy'
@@ -216,13 +217,14 @@ export function decode(data: Uint8Array): GameMessage {
     return { mode, phase, round, turn, between, checksRemaining, market, players, self, standings }
   }
   function read(): GameMessage {
-    switch (byte()) {
+    const tag = byte()
+    switch (tag) {
       case SYNC:
         return { type: 'sync' }
       case ACK:
-        return { type: 'ack', ok: !!byte(), id: id() }
+        return { type: 'ack', ok: !!byte(), id: String(uint()) }
       case PLAY: {
-        const key = id(),
+        const key = String(uint()),
           match = uint(),
           revision = uint(),
           round = byte(),
@@ -269,7 +271,9 @@ export function decode(data: Uint8Array): GameMessage {
           view: { code, seat, mode, match, revision, revealAt, turnEndsAt, players, game },
         }
       }
+      case TURN_ACK:
       case TURN: {
+        const receipt = tag === TURN_ACK ? { accepted: String(uint()) } : {}
         const match = uint(),
           revision = uint(),
           sentAt = uint()
@@ -280,6 +284,7 @@ export function decode(data: Uint8Array): GameMessage {
         const result = game.between ? readRound() : undefined
         return {
           type: 'turn',
+          ...receipt,
           match,
           revision,
           sentAt,

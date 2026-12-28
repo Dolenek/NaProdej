@@ -73,7 +73,8 @@ export class Session {
   private pending?: string
   private ackTimer?: number
   private initialized = false
-  private acked = new Map<string, string>()
+  private sequence = 0
+  private acked = new Map<string, Pick<Command, 'id' | 'match' | 'revision'>>()
   private lastLock?: boolean
   private generation = 0
 
@@ -233,13 +234,15 @@ export class Session {
     this.publish()
   }
 
-  private sendView(id: string, change: 'full' | 'turn' = 'full') {
+  private sendView(id: string, change: 'full' | 'turn' = 'full', accepted?: string) {
     if (!this.table?.players.some((p) => p.id === id)) return
     const view = project(this.table, id)
     const sentAt = Date.now()
     this.network?.send(
       id,
-      change === 'turn' ? { ...turnUpdate(view), sentAt } : { type: 'state', view, sentAt },
+      change === 'turn'
+        ? { ...turnUpdate(view), sentAt, accepted }
+        : { type: 'state', view, sentAt },
     )
   }
 
@@ -250,16 +253,24 @@ export class Session {
       const parsed = command.safeParse(message.command)
       if (!parsed.success) return
       const action = parsed.data
-      const duplicate = this.acked.get(id) === action.id
+      // Counters can restart on reload. Every accepted move advances the
+      // revision, so a new move at a restored seat cannot alias an old one.
+      const last = this.acked.get(id)
+      const duplicate =
+        last?.id === action.id && last.match === action.match && last.revision === action.revision
       const ok = duplicate || submit(this.table, id, action)
       if (ok && !duplicate) {
-        this.acked.set(id, action.id)
-        this.publish('turn')
-      } else this.sendView(id)
-      this.network?.send(id, { type: 'ack', id: action.id, ok })
+        this.acked.set(id, { id: action.id, match: action.match, revision: action.revision })
+        this.publish('turn', { peer: id, accepted: action.id })
+      } else {
+        this.sendView(id)
+        this.network?.send(id, { type: 'ack', id: action.id, ok })
+      }
     } else if (id === HOST) {
       const current = this.snapshot.view
       if (message.type === 'turn') {
+        // A fallback snapshot can precede the receipt for the same revision.
+        if (message.accepted && message.accepted === this.pending) this.clearPending()
         if (current && message.revision <= current.revision) return
         const view = applyTurn(current, message)
         if (view) this.update({ view: localView(view, message.sentAt) })
@@ -295,7 +306,7 @@ export class Session {
     )
   }
 
-  private publish(change: 'full' | 'turn' = 'full') {
+  private publish(change: 'full' | 'turn' = 'full', receipt?: { peer: string; accepted: string }) {
     const t = this.table
     if (!t) return
     t.revision++
@@ -308,7 +319,8 @@ export class Session {
       this.network.lock(this.lastLock)
     }
     for (const p of t.players) {
-      if (!p.bot && p.id !== HOST && p.offlineSince === null) this.sendView(p.id, change)
+      if (!p.bot && p.id !== HOST && p.offlineSince === null)
+        this.sendView(p.id, change, receipt?.peer === p.id ? receipt.accepted : undefined)
     }
     this.update({ view: project(t, HOST) })
     this.schedule()
@@ -351,7 +363,7 @@ export class Session {
     const { view, status, pending } = this.snapshot
     if (status !== 'online' || !view?.game || pending || paused(view)) return
     const cmd: Command = {
-      id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+      id: String(++this.sequence),
       match: view.match,
       revision: view.revision,
       round: view.game.round,

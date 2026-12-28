@@ -6,7 +6,7 @@ import { decode, encode } from '../src/net/codec'
 import type { GameMessage } from '../src/net/protocol'
 import { turnUpdate } from '../src/net/updates'
 
-const id = '0-4294967295-128-2147483648'
+const id = '4294967295'
 
 describe('binary game protocol', () => {
   it('preserves command identity, all moves and acknowledgements', () => {
@@ -55,7 +55,11 @@ describe('binary game protocol', () => {
           syncTurnClock(table, sentAt)
           for (const p of table.players) {
             const view = project(table, p.id)
-            const turn = { ...turnUpdate(view), sentAt }
+            const turn = {
+              ...turnUpdate(view),
+              sentAt,
+              ...(p.avatar === 1 ? { accepted: id } : {}),
+            }
             const encoded = encode(turn)
             expect(decode(encoded)).toStrictEqual(turn)
             binary += encoded.byteLength

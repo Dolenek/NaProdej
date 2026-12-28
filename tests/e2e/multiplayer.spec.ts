@@ -5,7 +5,8 @@ import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } fr
 async function usage(pages: Page[]) {
   // Count each direction at every client. A forwarded message is counted once
   // on the server's input and once on its output. No HTTP, TCP or TLS headers.
-  const bytes = { control: 0, relay: 0, direct: 0 }
+  const bytes = { control: 0, relay: 0 }
+  let relayFrames = 0
   const record =
     (host: boolean) =>
     ({ payload }: { payload: string | Buffer }) => {
@@ -13,7 +14,11 @@ async function usage(pages: Page[]) {
         const frame = unpack(payload, host)
         if (!frame) throw new Error('Malformed WebSocket frame')
         const tag = frame.data[0]
-        bytes[tag === SIGNAL || tag === FALLBACK ? 'control' : 'relay'] += payload.byteLength
+        if (tag === SIGNAL || tag === FALLBACK) bytes.control += payload.byteLength
+        else {
+          bytes.relay += payload.byteLength
+          relayFrames++
+        }
         return
       }
       const { op, reason } = JSON.parse(payload)
@@ -40,19 +45,33 @@ async function usage(pages: Page[]) {
           const size = typeof data === 'string' ? encoder.encode(data).length : data.byteLength
           Reflect.apply(send, this, [data])
           window.directBytes = (window.directBytes ?? 0) + size
+          window.directFrames = (window.directFrames ?? 0) + 1
         } as typeof send
       }),
     ),
   )
   return async () => {
-    const sent = await Promise.all(pages.map((p) => p.evaluate(() => window.directBytes ?? 0)))
-    return { ...bytes, direct: sent.reduce((sum, n) => sum + n, 0) }
+    const sent = await Promise.all(
+      pages.map((p) =>
+        p.evaluate(() => ({
+          size: window.directBytes ?? 0,
+          count: window.directFrames ?? 0,
+        })),
+      ),
+    )
+    return {
+      ...bytes,
+      direct: sent.reduce((sum, n) => sum + n.size, 0),
+      relayFrames,
+      directFrames: sent.reduce((sum, n) => sum + n.count, 0),
+    }
   }
 }
 
 declare global {
   interface Window {
     directBytes?: number
+    directFrames?: number
   }
 }
 
@@ -207,7 +226,7 @@ for (const { size, mode, route, rounds, cards } of games) {
     if (route === 'direct' && size === 3) expect(bytes.direct).toBeLessThan(8500)
     if (route === 'relay') expect(bytes.relay).toBeLessThan(size === 3 ? 22900 : 63400)
     console.log(info.title, bytes)
-    await info.attach('Network payload (bytes)', {
+    await info.attach('Network bytes and game frame counts', {
       body: JSON.stringify(bytes),
       contentType: 'application/json',
     })

@@ -1,4 +1,58 @@
-import { advance, create, expect, humanRoom, join, leave, move, start, test } from './people'
+import {
+  advance,
+  create,
+  currentPlayer,
+  expect,
+  humanRoom,
+  join,
+  leave,
+  move,
+  start,
+  test,
+} from './people'
+
+test('a guest can restart its command counter and repeat a packet without a second bid', async ({
+  person,
+}) => {
+  const players = await Promise.all([
+    person({ relay: true }),
+    person({ relay: true }),
+    person({ relay: true }),
+  ])
+  const [host, guest] = players
+  await guest.addInitScript(() => {
+    let repeat = false
+    window.addEventListener('repeat-command', () => {
+      repeat = true
+    })
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function (data) {
+      send.call(this, data)
+      if (repeat && typeof data !== 'string') {
+        repeat = false
+        send.call(this, data)
+      }
+    }
+  })
+  await humanRoom(players)
+  await start(players)
+  for (let i = 0; i < 2 && (await currentPlayer(players)) !== guest; i++) await move(players, 'bid')
+  expect((await currentPlayer(players)) === guest).toBe(true)
+  await move(players, 'bid')
+  await guest.reload()
+  await expect(guest.getByTestId('board')).toHaveAttribute('data-seat', '1')
+  await expect(host.locator('.pause')).toHaveCount(0)
+  await move(players, 'bid')
+  await move(players, 'bid')
+  expect((await currentPlayer(players)) === guest).toBe(true)
+  await guest.evaluate(() => window.dispatchEvent(new Event('repeat-command')))
+  await move(players, 'bid')
+  expect((await currentPlayer(players)) === players[2]).toBe(true)
+  await move(players, 'pass')
+  await move(players, 'bid')
+  await expect(guest.getByTestId('bid')).toBeEnabled()
+  await expect(guest.getByRole('alert')).toHaveCount(0)
+})
 
 test('mixed room switches just one failed WebRTC link to relay', async ({ person }) => {
   const host = await person()
