@@ -60,12 +60,12 @@ flowchart TB
 
 Each guest negotiates an independent connection to the host. If a pair cannot open a direct channel or loses it mid-game, their messages switch to WebSocket relay. Other pairs stay connected directly. The [game engine](src/game/engine.ts) builds a private view for each seat. [Bots](src/game/bot.ts) make decisions using the same information a player would see.
 
-| Three-player game on localhost | Room management | Game data relayed by server |
-| ------------------------------ | --------------: | --------------------------: |
-| Direct WebRTC                  |        ≈ 8.7 kB |                     **0 B** |
-| Both guests on WebSocket relay |        ≈ 1.7 kB |                    ≈ 214 kB |
+| Three-player game on localhost | Room management | Game data over WebRTC | Game data relayed by server |
+| ------------------------------ | --------------: | --------------------: | --------------------------: |
+| Direct WebRTC                  |       ≈ 10.5 kB |              ≈ 7.3 kB |                     **0 B** |
+| Both guests on WebSocket relay |        ≈ 1.4 kB |                   0 B |                   ≈ 15.3 kB |
 
-The [browser test](tests/e2e/multiplayer.spec.ts) counts incoming and outgoing WebSocket message payloads from room creation through final scores. It excludes the web download, network headers, WebSocket control frames and direct peer traffic. Results vary with network conditions and the number of moves.
+The [browser test](tests/e2e/multiplayer.spec.ts) measures messages from room creation through final scores. It counts direct messages once at the sender and WebSocket messages on both sides of the server. It excludes the web download, network headers and control frames. Results vary with network conditions and the number of moves. [Measurement details](docs/TESTING.md#reading-the-network-measurements)
 
 **Play with people you trust.** The host has the entire game state. If they disconnect, the table waits five minutes for them to return in the same browser profile. Players can rejoin from the menu, the original link or the room code. After a minute away, an absent guest can be replaced by a bot for the rest of the match. Restarting the server closes online rooms.
 

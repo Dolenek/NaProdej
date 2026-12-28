@@ -60,12 +60,12 @@ flowchart TB
 
 Každý hráč se připojuje k hostiteli zvlášť. Pokud se dvěma prohlížečům nepodaří otevřít přímý kanál nebo o něj přijdou, jejich zprávy převezme WebSocket. Ostatní pokračují přímo. [Herní logika](src/game/engine.ts) sestavuje pro každého hráče jeho vlastní pohled. [Boti](src/game/bot.ts) se rozhodují podle stejných informací.
 
-| Lokální partie ve třech  | Řízení místnosti | Hra přeposlaná serverem |
-| ------------------------ | ---------------: | ----------------------: |
-| Přímé WebRTC             |         ≈ 8,7 kB |                 **0 B** |
-| Oba hosté přes WebSocket |         ≈ 1,7 kB |                ≈ 214 kB |
+| Lokální partie ve třech  | Řízení místnosti | Hra přes WebRTC | Hra přeposlaná serverem |
+| ------------------------ | ---------------: | --------------: | ----------------------: |
+| Přímé WebRTC             |        ≈ 10,5 kB |        ≈ 7,3 kB |                 **0 B** |
+| Oba hosté přes WebSocket |         ≈ 1,4 kB |             0 B |               ≈ 15,3 kB |
 
-[Prohlížečový test](tests/e2e/multiplayer.spec.ts) měří obsah příchozích i odchozích zpráv od založení místnosti po výsledky. Nezapočítává stažení webu, síťové hlavičky, řídicí rámce WebSocketu ani přímý provoz mezi hráči. Čísla se mění podle počtu tahů a sítě.
+[Prohlížečový test](tests/e2e/multiplayer.spec.ts) měří zprávy od založení místnosti po výsledky. Přímé zprávy započítá jednou u odesílatele. U WebSocketu počítá příchozí i odchozí data serveru. Stažení webu, síťové hlavičky a řídicí rámce se nezapočítávají. Čísla se mění podle počtu tahů a sítě. [Podrobné měření](docs/TESTING.md#reading-the-network-measurements)
 
 **Hraj s lidmi, kterým věříš.** Hostitel má u sebe celý stav partie. Na návrat po výpadku má pět minut ve stejném profilu prohlížeče. Hru lze obnovit z menu, původního odkazu i zadáním kódu. Za jiného odpojeného hráče může po minutě převzít místo bot. Restart serveru uzavře online místnosti.
 
