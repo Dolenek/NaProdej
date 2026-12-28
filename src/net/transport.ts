@@ -1,4 +1,5 @@
 import { HOST, HOST_WAIT } from './constants'
+import { decode, encode } from './codec'
 import { VERSION, protocolPath } from './protocol'
 import type {
   Failure,
@@ -58,6 +59,7 @@ export class Transport {
     const url = new URL(protocolPath, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
     this.socket = ws
     const timeout = window.setTimeout(() => ws.close(), 12000)
     ws.onopen = () =>
@@ -70,6 +72,14 @@ export class Transport {
       })
     ws.onmessage = (event) => {
       if (this.stopped || ws !== this.socket) return
+      if (event.data instanceof ArrayBuffer) {
+        const host = this.ticket?.id === HOST
+        if (host && event.data.byteLength < 4) return
+        const from = host ? String(new DataView(event.data).getUint32(0)) : HOST
+        const pair = this.connections.get(from)
+        if (pair?.route === 'relay') this.receive(pair, new Uint8Array(event.data, host ? 4 : 0))
+        return
+      }
       const packet: Notification = JSON.parse(event.data)
       if (packet.op === 'welcome') {
         clearTimeout(timeout)
@@ -92,7 +102,6 @@ export class Transport {
         if (!pair) return
         if (packet.route === 'fallback') this.relay(pair, false)
         else if (packet.route === 'signal') void this.signal(pair, packet.data)
-        else if (pair.route === 'relay') this.receive(pair, packet.data)
       }
     }
     ws.onclose = () => {
@@ -151,10 +160,8 @@ export class Transport {
     if (!this.current(pair) || pair.route === route) return
     clearTimeout(pair.timeout)
     pair.route = route
+    // The host sends a full view on every activation, including fallback.
     this.handlers.ready(pair.peer, route)
-    // A data channel may open on one side before the other. The guest asks
-    // for a fresh view each time a transport is established or switched.
-    if (pair.peer.id === HOST) this.send(HOST, { type: 'sync' })
   }
 
   private relay(pair: Pair, notify = true) {
@@ -166,12 +173,14 @@ export class Transport {
 
   private bind(pair: Pair, channel: RTCDataChannel) {
     pair.channel = channel
+    channel.binaryType = 'arraybuffer'
     channel.onopen = () => {
       if (!pair.route) this.activate(pair, 'direct')
     }
     channel.onmessage = (e) => {
       if (!pair.route) this.activate(pair, 'direct')
-      if (pair.route === 'direct') this.receive(pair, e.data)
+      if (pair.route === 'direct' && e.data instanceof ArrayBuffer)
+        this.receive(pair, new Uint8Array(e.data))
     }
     channel.onerror = channel.onclose = () => this.relay(pair)
     if (channel.readyState === 'open' && !pair.route) this.activate(pair, 'direct')
@@ -231,21 +240,21 @@ export class Transport {
     }
   }
 
-  private receive(pair: Pair, data: unknown) {
-    if (!this.current(pair) || typeof data !== 'string' || data.length > 24576) return
+  private receive(pair: Pair, data: Uint8Array) {
+    if (!this.current(pair) || data.length > 24576) return
     let message: GameMessage
     try {
-      message = JSON.parse(data)
+      message = decode(data)
     } catch {
       return
     }
-    if (message && typeof message === 'object') this.handlers.message(pair.peer.id, message)
+    this.handlers.message(pair.peer.id, message)
   }
 
   send(id: string, message: GameMessage) {
     const pair = this.connections.get(id)
     if (!pair?.route) return false
-    const data = JSON.stringify(message)
+    const data = encode(message)
     if (pair.route === 'direct') {
       try {
         if (pair.channel?.readyState === 'open') {
@@ -257,6 +266,14 @@ export class Transport {
       }
       this.relay(pair)
     }
-    return this.post({ op: 'send', to: id, route: 'relay', data })
+    if (this.socket?.readyState !== WebSocket.OPEN) return false
+    if (id === HOST) this.socket.send(data)
+    else {
+      const frame = new Uint8Array(data.length + 4)
+      new DataView(frame.buffer).setUint32(0, Number(id))
+      frame.set(data, 4)
+      this.socket.send(frame)
+    }
+    return true
   }
 }

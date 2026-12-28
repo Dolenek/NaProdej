@@ -29,7 +29,20 @@ async function client(code?: string, token?: string) {
   const ws = new WebSocket(origin.replace('http', 'ws') + '/socket', { origin })
   sockets.add(ws)
   const inbox: Notification[] = []
-  ws.on('message', (buf) => inbox.push(JSON.parse(buf.toString())))
+  const frames: Buffer[] = []
+  ws.on('message', (buf, binary) => {
+    if (binary) frames.push(buf as Buffer)
+    else inbox.push(JSON.parse(buf.toString()))
+  })
+  function relay(id: string, value: string) {
+    const address = Buffer.alloc(4)
+    address.writeUInt32BE(Number(id))
+    ws.send(Buffer.concat([address, Buffer.from(value)]))
+  }
+  async function frame() {
+    if (!frames.length) await once(ws, 'message')
+    return frames.shift()!
+  }
   const send = (packet: Packet) => ws.send(JSON.stringify(packet))
   await once(ws, 'open')
   send({ op: 'open', version: VERSION, profile: { name: 'Alice', avatar: 1 }, code, token })
@@ -39,10 +52,32 @@ async function client(code?: string, token?: string) {
     if (n?.op !== op) throw new Error('Expected ' + op + ', got ' + JSON.stringify(n))
     return n as Extract<Notification, { op: K }>
   }
-  return { ws, next, send, inbox }
+  return { ws, next, send, inbox, relay, frame, frames }
 }
 
 describe('room service', () => {
+  it('rejects invalid binary lengths and never recycles a removed address', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    const first = await client(ticket.code)
+    const { ticket: old } = await first.next('welcome')
+    await host.next('joined')
+    host.send({ op: 'remove', id: old.id, reason: 'removed' })
+    await first.next('error')
+    const next = await client(ticket.code)
+    const { ticket: fresh } = await next.next('welcome')
+    await host.next('joined')
+    expect(fresh.id).not.toBe(old.id)
+    host.relay(old.id, 'stale')
+    host.relay(fresh.id, 'new')
+    expect((await next.frame()).toString()).toBe('new')
+    next.ws.send(Buffer.alloc(24577))
+    expect((await next.next('error')).reason).toBe('invalid')
+    await host.next('left')
+    host.ws.send(Buffer.alloc(4))
+    expect((await host.next('error')).reason).toBe('invalid')
+  })
+
   it('authenticates a restored seat, routes only through host and locks a table', async () => {
     const host = await client()
     const {
@@ -57,14 +92,19 @@ describe('room service', () => {
     const b = await client(code)
     const bw = await b.next('welcome')
     await host.next('joined')
-    a.send({ op: 'send', to: bw.ticket.id, route: 'relay', data: 'blocked' })
+    a.send({ op: 'send', to: bw.ticket.id, route: 'signal', data: 'blocked' })
+    a.relay(bw.ticket.id, 'guest cannot address another guest')
+    const incoming = await host.frame()
+    expect(incoming.readUInt32BE()).toBe(Number(aw.ticket.id))
+    expect(incoming.readUInt32BE(4)).toBe(Number(bw.ticket.id))
+    expect(b.frames).toEqual([])
     a.send({ op: 'send', to: 'host', route: 'signal', data: 'offer' })
     const message = await host.next('receive')
     expect(message).toEqual({ op: 'receive', route: 'signal', data: 'offer', from: aw.ticket.id })
     expect(b.inbox).toEqual([])
     host.send({ op: 'lock', locked: true })
-    host.send({ op: 'send', to: aw.ticket.id, route: 'relay', data: 'fallback data' })
-    expect((await a.next('receive')).data).toEqual('fallback data')
+    host.relay(aw.ticket.id, 'fallback data')
+    expect((await a.frame()).toString()).toEqual('fallback data')
     const outsider = await client(code)
     expect((await outsider.next('error')).reason).toBe('started')
     const fake = await client(code, 'f'.repeat(48))
@@ -110,8 +150,8 @@ describe('room service', () => {
     expect((await oldGuest.next('error')).reason).toBe('duplicate')
     await guestClosed
     expect((await host.next('joined')).peer.id).toBe(seat.id)
-    guest.send({ op: 'send', to: 'host', route: 'relay', data: 'still here' })
-    expect((await host.next('receive')).from).toBe(seat.id)
+    guest.ws.send(Buffer.from('still here'))
+    expect((await host.frame()).readUInt32BE()).toBe(Number(seat.id))
 
     const hostClosed = once(host.ws, 'close')
     const newHost = await client(ticket.code, ticket.token)
@@ -121,8 +161,8 @@ describe('room service', () => {
     expect((await host.next('error')).reason).toBe('duplicate')
     await hostClosed
     expect((await guest.next('joined')).peer.id).toBe('host')
-    newHost.send({ op: 'send', to: seat.id, route: 'relay', data: 'same room' })
-    expect((await guest.next('receive')).data).toBe('same room')
+    newHost.relay(seat.id, 'same room')
+    expect((await guest.frame()).toString()).toBe('same room')
     const newcomer = await client(ticket.code)
     expect((await newcomer.next('welcome')).hostRemaining).toBeNull()
   })
@@ -139,12 +179,11 @@ describe('room service', () => {
     }
     // Five copies of each state, plus individual acknowledgements.
     for (let i = 0; i < 36; i++) {
-      for (const { id } of guests)
-        host.send({ op: 'send', to: id, route: 'relay', data: String(i) })
+      for (const { id } of guests) host.relay(id, String(i))
     }
     await Promise.all(
       guests.map(async ({ peer }) => {
-        for (let i = 0; i < 36; i++) expect((await peer.next('receive')).data).toBe(String(i))
+        for (let i = 0; i < 36; i++) expect((await peer.frame()).toString()).toBe(String(i))
       }),
     )
     expect(host.inbox).toEqual([])

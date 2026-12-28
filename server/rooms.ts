@@ -1,5 +1,5 @@
 import type { Server } from 'node:http'
-import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { HOST, HOST_WAIT, MAX_SEATS } from '../src/net/constants.ts'
 import { incoming, protocolPath, VERSION } from '../src/net/protocol.ts'
@@ -15,14 +15,15 @@ interface Room {
   code: string
   host: Member
   members: Map<string, Member>
+  nextId: number
   locked: boolean
   expires: number | null
 }
 
-function send(socket: WebSocket | undefined, message: Notification) {
+function send(socket: WebSocket | undefined, message: Notification | Buffer) {
   if (socket?.readyState !== WebSocket.OPEN) return
   if (socket.bufferedAmount > 512 * 1024) return socket.terminate()
-  socket.send(JSON.stringify(message))
+  socket.send(Buffer.isBuffer(message) ? message : JSON.stringify(message))
 }
 
 function reject(socket: WebSocket | undefined, reason: Failure) {
@@ -98,6 +99,7 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         code,
         host: member,
         members: new Map([[HOST, member]]),
+        nextId: 1,
         locked: false,
         expires: null,
       }
@@ -127,7 +129,9 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
           reject(ws, 'full')
           return
         }
-        member = newMember(randomUUID(), packet.profile)
+        // Never reuse a routing address within a room, even after a kick.
+        // Only the independent random ticket can reclaim a seat.
+        member = newMember(String(room.nextId++), packet.profile)
         room.members.set(member.info.id, member)
       }
     }
@@ -156,10 +160,10 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
     // Give each established outbound link its own budget. Unknown targets
     // share the sender budget and cannot create extra counters.
     const budgets = new WeakMap<Member | WebSocket, { left: number; at: number }>()
-    function hasCapacity(packet: Packet) {
+    function hasCapacity(to?: string) {
       const peer =
-        connection && connection.member === connection.room.host && packet.op === 'send'
-          ? connection.room.members.get(packet.to)
+        connection && connection.member === connection.room.host && to
+          ? connection.room.members.get(to)
           : undefined
       const key = peer ?? ws
       const now = Date.now()
@@ -177,7 +181,23 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
     ws.on('message', (bytes, binary) => {
       if (ws.readyState !== WebSocket.OPEN) return
       if (binary) {
-        reject(ws, 'invalid')
+        if (!connection || !Buffer.isBuffer(bytes)) return reject(ws, 'invalid')
+        const { room, member } = connection
+        if (ws !== member.socket || !room.members.has(member.info.id)) return
+        // Only the host's end carries a four-byte guest address. Guests
+        // cannot choose a recipient or supply another sender's address.
+        const host = member === room.host
+        const size = bytes.length - (host ? 4 : 0)
+        if (size <= 0 || size > 24576) return reject(ws, 'invalid')
+        const to = host ? String(bytes.readUInt32BE()) : HOST
+        if (!hasCapacity(to)) return reject(ws, 'busy')
+        if (host) send(room.members.get(to)?.socket, bytes.subarray(4))
+        else {
+          const frame = Buffer.allocUnsafe(size + 4)
+          frame.writeUInt32BE(Number(member.info.id))
+          bytes.copy(frame, 4)
+          send(room.host.socket, frame)
+        }
         return
       }
       let value: unknown
@@ -193,7 +213,7 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         return
       }
       const packet = parsed.data
-      if (!hasCapacity(packet)) {
+      if (!hasCapacity(packet.op === 'send' ? packet.to : undefined)) {
         reject(ws, 'busy')
         return
       }

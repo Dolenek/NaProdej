@@ -6,9 +6,13 @@ async function usage(pages: Page[]) {
   // on the server's input and once on its output. No HTTP, TCP or TLS headers.
   const bytes = { control: 0, relay: 0, direct: 0 }
   const record = ({ payload }: { payload: string | Buffer }) => {
-    const { op, route, reason } = JSON.parse(payload.toString())
+    if (Buffer.isBuffer(payload)) {
+      bytes.relay += payload.byteLength
+      return
+    }
+    const { op, reason } = JSON.parse(payload)
     if (op === 'error') console.error('Room error:', reason)
-    bytes[route === 'relay' ? 'relay' : 'control'] += Buffer.byteLength(payload)
+    bytes.control += Buffer.byteLength(payload)
   }
   for (const p of pages)
     p.on('websocket', (ws) => {
@@ -22,7 +26,10 @@ async function usage(pages: Page[]) {
         if (!window.RTCDataChannel) return
         const send = RTCDataChannel.prototype.send
         const encoder = new TextEncoder()
-        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: string | ArrayBuffer) {
+        RTCDataChannel.prototype.send = function (
+          this: RTCDataChannel,
+          data: string | ArrayBuffer,
+        ) {
           const size = typeof data === 'string' ? encoder.encode(data).length : data.byteLength
           Reflect.apply(send, this, [data])
           window.directBytes = (window.directBytes ?? 0) + size
@@ -189,6 +196,9 @@ for (const { size, mode, route, rounds, cards } of games) {
     else expect(bytes.relay).toBeGreaterThan(0)
     if (route === 'relay') expect(bytes.direct).toBe(0)
     else expect(bytes.direct).toBeGreaterThan(0)
+    // At least 10x below the measured JSON games, including lobby and acks.
+    if (route === 'direct' && size === 3) expect(bytes.direct).toBeLessThan(8500)
+    if (route === 'relay') expect(bytes.relay).toBeLessThan(size === 3 ? 22900 : 63400)
     console.log(info.title, bytes)
     await info.attach('Network payload (bytes)', {
       body: JSON.stringify(bytes),

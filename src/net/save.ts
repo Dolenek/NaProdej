@@ -1,7 +1,9 @@
 import type { Table } from '../game/table'
 import type { Profile, Ticket } from './protocol'
-import { VERSION } from './protocol'
 import { HOST, HOST_WAIT } from './constants'
+
+// Wire format changes do not invalidate existing IndexedDB sessions.
+const SAVE_VERSION = 1
 
 interface Save {
   version: number
@@ -28,7 +30,7 @@ export async function loadSave(code: string): Promise<Save | undefined> {
     const request = db.transaction('sessions').objectStore('sessions').get(code)
     request.onsuccess = () => {
       const saved: Save | undefined = request.result
-      resolve(saved?.version === VERSION ? saved : undefined)
+      resolve(saved?.version === SAVE_VERSION ? saved : undefined)
     }
     request.onerror = () => reject(request.error)
   })
@@ -36,7 +38,7 @@ export async function loadSave(code: string): Promise<Save | undefined> {
 
 export async function writeSave(code: string, value?: Omit<Save, 'version'>) {
   // Snapshot before yielding so later actions cannot change a queued save.
-  const snapshot = value ? structuredClone({ ...value, version: VERSION }) : undefined
+  const snapshot = value ? structuredClone({ ...value, version: SAVE_VERSION }) : undefined
   const db = await database()
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('sessions', 'readwrite')

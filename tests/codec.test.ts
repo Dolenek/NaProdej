@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { advance, deal, play, viewFor } from '../src/game/engine'
+import { chooseMove } from '../src/game/bot'
+import { createTable, join, makePlayer, project, syncTurnClock } from '../src/game/table'
+import { decode, encode } from '../src/net/codec'
+import type { GameMessage } from '../src/net/protocol'
+import { turnUpdate } from '../src/net/updates'
+
+const id = '0-4294967295-128-2147483648'
+
+describe('binary game protocol', () => {
+  it('preserves command identity, all moves and acknowledgements', () => {
+    const messages: GameMessage[] = [
+      { type: 'sync' },
+      { type: 'ack', id, ok: true },
+      { type: 'ack', id, ok: false },
+    ]
+    for (const move of [
+      { kind: 'pass' },
+      { kind: 'sell', home: 30 },
+      { kind: 'bid', amount: 28 },
+    ] as const)
+      messages.push({
+        type: 'play',
+        command: { id, match: 128, revision: Number.MAX_SAFE_INTEGER, round: 10, move },
+      })
+    for (const message of messages) {
+      const frame = encode(message)
+      expect(decode(frame)).toStrictEqual(message)
+      expect(() => decode(frame.slice(0, -1))).toThrow()
+      expect(() => decode(Uint8Array.from([...frame, 0]))).toThrow()
+    }
+    expect(() => decode(Uint8Array.of(255))).toThrow()
+  })
+
+  for (const mode of ['classic', 'shortage'] as const) {
+    for (const seats of [3, 4, 5, 6]) {
+      it(`round-trips every private view and clock for ${seats} seats in ${mode}`, () => {
+        let seed = seats
+        const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+        const table = createTable('000123', 'Jiří 🦊', 0, mode)
+        for (let i = 1; i < seats; i++) join(table, makePlayer(String(i), 'Bára', i))
+        let sentAt = 1_800_000_000_000
+        const lobby = { type: 'state', view: project(table, 'host'), sentAt } as const
+        expect(decode(encode(lobby))).toStrictEqual(lobby)
+        const game = (table.game = deal(seats, mode, random))
+        table.match = 129
+        table.revision = 16380
+        let json = 0,
+          binary = 0
+        for (;;) {
+          table.revision++
+          sentAt += 500
+          table.revealAt = game.between ? sentAt + 3200 : null
+          syncTurnClock(table, sentAt)
+          for (const p of table.players) {
+            const view = project(table, p.id)
+            const turn = { ...turnUpdate(view), sentAt }
+            const encoded = encode(turn)
+            expect(decode(encoded)).toStrictEqual(turn)
+            binary += encoded.byteLength
+            json += Buffer.byteLength(JSON.stringify(turn))
+            if (game.between || game.phase === 'finished') {
+              const snapshot = { type: 'state', view, sentAt } as const
+              expect(decode(encode(snapshot))).toStrictEqual(snapshot)
+            }
+          }
+          if (game.phase === 'finished') break
+          if (game.between) advance(game)
+          else {
+            const seat =
+              game.phase === 'buy'
+                ? game.turn
+                : game.players.findIndex((p) => p.hand.length && p.chosen === null)
+            const move = chooseMove(viewFor(game, seat), seat, random)!
+            expect(play(game, seat, move)).toBe(true)
+          }
+        }
+        expect(binary).toBeLessThan(json / 10)
+      })
+    }
+  }
+})

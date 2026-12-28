@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { TableView } from '../game/table.ts'
 import type { TurnUpdate } from './updates.ts'
 
-export const VERSION = 1
+export const VERSION = 2
 export const protocolPath = '/socket'
 export const identity = z.object({
   name: z
@@ -28,7 +28,7 @@ export const incoming = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('send'),
     to: peerId,
-    route: z.enum(['signal', 'relay', 'fallback']),
+    route: z.enum(['signal', 'fallback']),
     data: z.string().max(24576),
   }),
   z.object({ op: z.literal('lock'), locked: z.boolean() }),
@@ -67,7 +67,7 @@ export type Notification =
     }
   | { op: 'joined'; peer: PeerInfo }
   | { op: 'left'; id: string; permanent: boolean }
-  | { op: 'receive'; from: string; route: 'signal' | 'relay' | 'fallback'; data: string }
+  | { op: 'receive'; from: string; route: 'signal' | 'fallback'; data: string }
   | { op: 'error'; reason: Failure }
 
 export const command = z.object({

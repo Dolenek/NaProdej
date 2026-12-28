@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { advance, deal, play } from '../src/game/engine'
 import { addBot, createTable, project } from '../src/game/table'
 import { applyTurn, turnUpdate } from '../src/net/updates'
+import { decode, encode } from '../src/net/codec'
 
 function setup() {
   const table = createTable('001234', 'Růža', 3, 'shortage')
@@ -40,7 +41,8 @@ describe('game updates', () => {
         expect(b[seat].game!.self.chosen).toBe(second)
       } else {
         expect(JSON.stringify(view)).toBe(JSON.stringify(b[seat]))
-        expect(JSON.stringify(turnUpdate(view))).toBe(JSON.stringify(turnUpdate(b[seat])))
+        const wire = (v: typeof view) => encode({ ...turnUpdate(v), sentAt: 12345 })
+        expect(wire(view)).toEqual(wire(b[seat]))
       }
     }
   })
@@ -62,15 +64,17 @@ describe('game updates', () => {
       table.revision++
       const views = privateViews()
       guests = views.map((view, i) => {
-        const packet = JSON.stringify(turnUpdate(view))
-        const next = applyTurn(guests[i], JSON.parse(packet))
+        const packet = encode({ ...turnUpdate(view), sentAt: Date.now() })
+        const message = decode(packet)
+        if (message.type !== 'turn') throw new Error('Expected turn')
+        const next = applyTurn(guests[i], message)
         expect(next).toEqual(view)
-        bytes += Buffer.byteLength(packet)
+        bytes += packet.length
         fullBytes += Buffer.byteLength(JSON.stringify(view))
         return next!
       })
     }
-    expect(bytes).toBeLessThan(fullBytes / 2)
+    expect(bytes).toBeLessThan(fullBytes / 10)
   })
   it('requires a new snapshot when a revision, match or history is missing', () => {
     const t = setup()
