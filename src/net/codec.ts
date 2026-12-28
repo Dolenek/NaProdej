@@ -1,10 +1,10 @@
 import type { Round } from '../game/engine'
 import type { Player, TableView } from '../game/table'
 import type { GameMessage } from './protocol'
-import type { TurnUpdate } from './updates'
+import type { GameChanges } from './updates'
 
-// Ordered, reliable frames on both routes. A turn is self-contained except
-// for the roster and history already checked by applyTurn.
+// Both routes use ordered, reliable frames. applyTurn checks the exact
+// predecessor before reusing sections absent from a turn.
 const SYNC = 0,
   PLAY = 1,
   ACK = 2,
@@ -42,41 +42,62 @@ function integer(out: number[], value: number) {
 }
 
 function writeRound(out: number[], r: Round) {
-  out.push(Number(r.phase === 'sell'), r.round, Number(r.automatic ?? false), r.trades.length)
-  for (const t of r.trades) out.push(t.seat, t.home, t.amount)
+  if (r.round < 1 || r.round > 15) throw new RangeError('Invalid round')
+  out.push(r.round | (r.phase === 'sell' ? 16 : 0) | (r.automatic ? 32 : 0), r.trades.length)
+  for (const t of r.trades) out.push((t.seat << 5) | t.home, t.amount)
 }
 
 // Keep the exact millisecond deadline, including an already elapsed one.
 // Zero means absent, odd values are nonnegative offsets, even ones negative.
-function deadline(out: number[], at: number | null, sentAt: number) {
-  if (at === null) {
+function remaining(out: number[], delta: number | null) {
+  if (delta === null) {
     out.push(0)
     return
   }
-  const delta = at - sentAt
   integer(out, delta >= 0 ? delta * 2 + 1 : -delta * 2)
 }
 
-// Each field before standings fits in five bits. Restart on a byte
-// boundary for each game. Scores use whole bytes.
-function writeGame(out: number[], g: TurnUpdate['game']) {
-  const fields = [
-    Number(g.mode === 'shortage'),
-    phases.indexOf(g.phase),
-    g.round,
-    g.turn + 1,
-    Number(g.between),
-    g.checksRemaining,
-    g.market.length,
-    ...g.market,
-    g.players.length,
-  ]
+// Section mask: six seats, market, private hand. An empty array must
+// clear the old cards, whereas an absent section retains them.
+const MARKET = 64
+const SELF = 128
+
+function writeGame(out: number[], g: GameChanges, completed: number) {
+  if (
+    g.round < 1 ||
+    g.round > 15 ||
+    g.turn < -1 ||
+    g.turn >= g.players.length ||
+    g.checksRemaining < 0 ||
+    g.checksRemaining > 31 ||
+    g.players.length < 3 ||
+    g.players.length > 6 ||
+    completed < 0 ||
+    completed > 31
+  )
+    throw new RangeError('Invalid game header')
+  let mask = (g.market ? MARKET : 0) | (g.self ? SELF : 0)
+  for (const [seat, p] of g.players.entries()) if (p) mask |= 1 << seat
+  out.push(
+    mask,
+    g.round |
+      (phases.indexOf(g.phase) << 4) |
+      (g.between ? 64 : 0) |
+      (g.mode === 'shortage' ? 128 : 0),
+    ((g.turn + 1) << 5) | g.checksRemaining,
+    (g.players.length << 5) | completed,
+  )
+  // Market, players and hands fit in five-bit fields. Scores use whole bytes.
+  const fields = g.market ? [g.market.length, ...g.market] : []
   for (const p of g.players) {
+    if (!p) continue
     // Zero is a valid award in shortage mode. Reserve zero on the wire for null.
     fields.push(p.bid, p.award === null ? 0 : p.award + 1, p.count * 2 + Number(p.ready))
   }
-  const { cash, chosen, hand, checks } = g.self
-  fields.push(cash, chosen ?? 0, hand.length, ...hand, checks.length, ...checks)
+  if (g.self) {
+    const { cash, chosen, hand, checks } = g.self
+    fields.push(cash, chosen ?? 0, hand.length, ...hand, checks.length, ...checks)
+  }
   let bits = 0,
     pending = 0
   for (const n of fields) {
@@ -123,8 +144,7 @@ export function encode(message: GameMessage) {
     writeTable(out, message.view)
     out.push(Number(!!game))
     if (game) {
-      writeGame(out, game)
-      out.push(game.history.length)
+      writeGame(out, game, game.history.length)
       for (const r of game.history) writeRound(out, r)
     }
   } else {
@@ -135,11 +155,9 @@ export function encode(message: GameMessage) {
     }
     integer(out, message.match)
     integer(out, message.revision)
-    integer(out, message.sentAt)
-    deadline(out, message.revealAt, message.sentAt)
-    deadline(out, message.turnEndsAt, message.sentAt)
-    writeGame(out, message.game)
-    out.push(message.completed)
+    integer(out, message.revealAt ?? 0)
+    remaining(out, message.remainingMs)
+    writeGame(out, message.game, message.completed)
     if (message.result) writeRound(out, message.result)
   }
   return Uint8Array.from(out)
@@ -163,18 +181,22 @@ export function decode(data: Uint8Array): GameMessage {
   function list<T>(read: () => T, length = byte()) {
     return Array.from({ length }, read)
   }
-  function readDeadline(sentAt: number) {
+  function readRemaining() {
     const n = uint()
-    return n === 0 ? null : sentAt + (n % 2 ? (n - 1) / 2 : -n / 2)
+    return n === 0 ? null : n % 2 ? (n - 1) / 2 : -n / 2
   }
   function readRound(): Round {
-    const phase = byte() ? 'sell' : 'buy'
-    const round = byte()
-    const automatic = !!byte()
-    const trades = list(() => ({ seat: byte(), home: byte(), amount: byte() }))
+    const header = byte()
+    const phase = header & 16 ? 'sell' : 'buy'
+    const round = header & 15
+    const automatic = !!(header & 32)
+    const trades = list(() => {
+      const property = byte()
+      return { seat: property >> 5, home: property & 31, amount: byte() }
+    })
     return automatic ? { phase, round, trades, automatic } : { phase, round, trades }
   }
-  function readGame(): TurnUpdate['game'] {
+  function readGame(): { game: GameChanges; completed: number } {
     let bits = 0,
       pending = 0
     function field() {
@@ -187,26 +209,37 @@ export function decode(data: Uint8Array): GameMessage {
       bits -= 5
       return n
     }
-    const mode = field() ? 'shortage' : 'classic'
-    const phase = phases[field()]
-    if (!phase) throw new RangeError('Invalid phase')
-    const round = field(),
-      turn = field() - 1,
-      between = !!field(),
-      checksRemaining = field()
-    const market = list(field, field())
-    const players = list(() => {
+    const mask = byte(),
+      status = byte(),
+      auction = byte(),
+      counts = byte()
+    const mode = status & 128 ? 'shortage' : 'classic'
+    const phase = phases[(status >> 4) & 3]
+    const round = status & 15,
+      between = !!(status & 64)
+    const turn = (auction >> 5) - 1,
+      checksRemaining = auction & 31
+    const seats = counts >> 5,
+      completed = counts & 31
+    if (!phase || !round || seats < 3 || seats > 6 || turn >= seats)
+      throw new RangeError('Invalid game header')
+    const market = mask & MARKET ? list(field, field()) : null
+    const players = Array.from({ length: seats }, (_, seat) => {
+      if (!(mask & (1 << seat))) return null
       const bid = field(),
         award = field(),
         flags = field()
       return { bid, award: award ? award - 1 : null, count: flags >> 1, ready: !!(flags & 1) }
-    }, field())
-    const self = {
-      cash: field(),
-      chosen: field() || null,
-      hand: list(field, field()),
-      checks: list(field, field()),
-    }
+    })
+    const self =
+      mask & SELF
+        ? {
+            cash: field(),
+            chosen: field() || null,
+            hand: list(field, field()),
+            checks: list(field, field()),
+          }
+        : null
     const standings =
       phase === 'finished'
         ? list(
@@ -214,7 +247,28 @@ export function decode(data: Uint8Array): GameMessage {
             players.length,
           )
         : null
-    return { mode, phase, round, turn, between, checksRemaining, market, players, self, standings }
+    return {
+      completed,
+      game: {
+        mode,
+        phase,
+        round,
+        turn,
+        between,
+        checksRemaining,
+        market,
+        players,
+        self,
+        standings,
+      },
+    }
+  }
+  function readSnapshot() {
+    const { game, completed } = readGame()
+    const { market, players, self } = game
+    if (!market || !self || !players.every((p) => p !== null))
+      throw new RangeError('Incomplete snapshot')
+    return { ...game, market, players, self, history: list(readRound, completed) }
   }
   function read(): GameMessage {
     const tag = byte()
@@ -264,7 +318,12 @@ export function decode(data: Uint8Array): GameMessage {
           offlineSince,
         }))
         pos += size
-        const game = byte() ? { ...readGame(), history: list(readRound) } : null
+        const game = byte() ? readSnapshot() : null
+        if (
+          seat >= players.length ||
+          (game && (game.players.length !== players.length || game.mode !== mode))
+        )
+          throw new RangeError('Inconsistent snapshot')
         return {
           type: 'state',
           sentAt,
@@ -275,21 +334,18 @@ export function decode(data: Uint8Array): GameMessage {
       case TURN: {
         const receipt = tag === TURN_ACK ? { accepted: String(uint()) } : {}
         const match = uint(),
-          revision = uint(),
-          sentAt = uint()
-        const revealAt = readDeadline(sentAt),
-          turnEndsAt = readDeadline(sentAt)
-        const game = readGame()
-        const completed = byte()
+          revision = uint()
+        const revealAt = uint() || null,
+          remainingMs = readRemaining()
+        const { game, completed } = readGame()
         const result = game.between ? readRound() : undefined
         return {
           type: 'turn',
           ...receipt,
           match,
           revision,
-          sentAt,
           revealAt,
-          turnEndsAt,
+          remainingMs,
           game,
           completed,
           result,

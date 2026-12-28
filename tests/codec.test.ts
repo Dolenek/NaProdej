@@ -4,7 +4,7 @@ import { chooseMove } from '../src/game/bot'
 import { createTable, join, makePlayer, project, syncTurnClock } from '../src/game/table'
 import { decode, encode } from '../src/net/codec'
 import type { GameMessage } from '../src/net/protocol'
-import { turnUpdate } from '../src/net/updates'
+import { applyTurn, turnUpdate } from '../src/net/updates'
 
 const id = '4294967295'
 
@@ -48,27 +48,32 @@ describe('binary game protocol', () => {
         table.revision = 16380
         let json = 0,
           binary = 0
+        let previous = table.players.map((p) => project(table, p.id))
         for (;;) {
           table.revision++
           sentAt += 500
           table.revealAt = game.between ? sentAt + 3200 : null
           syncTurnClock(table, sentAt)
-          for (const p of table.players) {
+          previous = table.players.map((p, i) => {
             const view = project(table, p.id)
             const turn = {
-              ...turnUpdate(view),
-              sentAt,
+              ...turnUpdate(view, sentAt, previous[i]),
               ...(p.avatar === 1 ? { accepted: id } : {}),
             }
             const encoded = encode(turn)
-            expect(decode(encoded)).toStrictEqual(turn)
+            const decoded = decode(encoded)
+            expect(decoded).toStrictEqual(turn)
+            if (decoded.type !== 'turn') throw new Error('Expected turn')
+            const next = applyTurn(previous[i], decoded, sentAt)
+            expect(next).toStrictEqual(view)
             binary += encoded.byteLength
-            json += Buffer.byteLength(JSON.stringify(turn))
+            json += Buffer.byteLength(JSON.stringify(turnUpdate(view, sentAt)))
             if (game.between || game.phase === 'finished') {
               const snapshot = { type: 'state', view, sentAt } as const
               expect(decode(encode(snapshot))).toStrictEqual(snapshot)
             }
-          }
+            return next!
+          })
           if (game.phase === 'finished') break
           if (game.between) advance(game)
           else {

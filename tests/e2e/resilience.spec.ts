@@ -54,6 +54,60 @@ test('a guest can restart its command counter and repeat a packet without a seco
   await expect(guest.getByRole('alert')).toHaveCount(0)
 })
 
+test('a guest missing a reveal recovers its private hand before the next bid', async ({
+  person,
+}) => {
+  const players = await Promise.all([
+    person({ relay: true }),
+    person({ relay: true }),
+    person({ relay: true }),
+  ])
+  const [host, ...guests] = players
+  for (const guest of guests)
+    await guest.addInitScript(() => {
+      const Native = window.WebSocket
+      window.WebSocket = class extends Native {
+        constructor(...args: ConstructorParameters<typeof WebSocket>) {
+          super(...args)
+          let skip = false
+          window.addEventListener('skip-reveal', () => {
+            skip = true
+          })
+          this.addEventListener('message', (event) => {
+            if (skip && event.data instanceof ArrayBuffer) {
+              skip = false
+              event.stopImmediatePropagation()
+            }
+          })
+        }
+      }
+    })
+  await humanRoom(players)
+  await start(players)
+  await move(players, 'pass')
+  const actor = await currentPlayer(players)
+  const observer = guests.find((p) => p !== actor)!
+  await expect(observer.getByTestId('market').locator('[data-home]')).toHaveCount(2)
+  await observer.evaluate(() => window.dispatchEvent(new Event('skip-reveal')))
+  await move(players, 'pass')
+  await expect(host.getByTestId('reveal')).toBeVisible()
+  await expect(observer.getByTestId('reveal')).toHaveCount(0)
+  const awarded = await host.locator('.seat-status').nth(players.indexOf(observer)).innerText()
+  await advance(host)
+  await expect(observer.getByTestId('board')).toHaveAttribute('data-round', '2')
+  await expect(observer.locator('.market .property-rank')).toHaveText(
+    await host.locator('.market .property-rank').allTextContents(),
+  )
+  await observer.getByTestId('wallet').click()
+  await expect(observer.locator('.wallet-view .property-rank')).toHaveText(awarded)
+  await observer.keyboard.press('Escape')
+  await move(players, 'bid')
+  await expect(observer.locator('.seat-status')).toHaveText(
+    await host.locator('.seat-status').allTextContents(),
+  )
+  await expect(observer.getByRole('alert')).toHaveCount(0)
+})
+
 test('mixed room switches just one failed WebRTC link to relay', async ({ person }) => {
   const host = await person()
   const a = await person({ screen: 'phone' })

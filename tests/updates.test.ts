@@ -41,7 +41,8 @@ describe('game updates', () => {
         expect(b[seat].game!.self.chosen).toBe(second)
       } else {
         expect(JSON.stringify(view)).toBe(JSON.stringify(b[seat]))
-        const wire = (v: typeof view) => encode({ ...turnUpdate(v), sentAt: 12345 })
+        const previous = project(table, table.players[seat].id)
+        const wire = (v: typeof view) => encode(turnUpdate(v, 12345, previous))
         expect(wire(view)).toEqual(wire(b[seat]))
       }
     }
@@ -64,10 +65,10 @@ describe('game updates', () => {
       table.revision++
       const views = privateViews()
       guests = views.map((view, i) => {
-        const packet = encode({ ...turnUpdate(view), sentAt: Date.now() })
+        const packet = encode(turnUpdate(view, 12345, guests[i]))
         const message = decode(packet)
         if (message.type !== 'turn') throw new Error('Expected turn')
-        const next = applyTurn(guests[i], message)
+        const next = applyTurn(guests[i], message, 12345)
         expect(next).toEqual(view)
         bytes += packet.length
         fullBytes += Buffer.byteLength(JSON.stringify(view))
@@ -80,10 +81,32 @@ describe('game updates', () => {
     const t = setup()
     const a = project(t, 'host')
     t.revision++
-    const update = turnUpdate(project(t, 'host'))
-    expect(applyTurn(null, update)).toBeNull()
-    expect(applyTurn(a, { ...update, match: 0 })).toBeNull()
-    expect(applyTurn(a, { ...update, revision: 2 })).toBeNull()
-    expect(applyTurn(a, { ...update, completed: 1 })).toBeNull()
+    const update = turnUpdate(project(t, 'host'), 100, a)
+    expect(applyTurn(null, update, 100)).toBeNull()
+    expect(applyTurn(a, { ...update, match: 0 }, 100)).toBeNull()
+    expect(applyTurn(a, { ...update, revision: 2 }, 100)).toBeNull()
+    expect(applyTurn(a, { ...update, completed: 1 }, 100)).toBeNull()
+  })
+
+  it('only reuses fields from the same seat and projects deadlines on the guest clock', () => {
+    const t = setup()
+    const previous = project(t, 'host')
+    const other = project(t, t.players[1].id)
+    t.revision++
+    t.turnEndsAt = 30000
+    const next = project(t, 'host')
+    const changes = turnUpdate(next, 1000, previous)
+    expect(changes.game.self).toBeNull()
+    expect(changes.game.players.every((p) => p === null)).toBe(true)
+    expect(changes.game.market).toBeNull()
+    expect(turnUpdate(next, 1000, other).game.self).toEqual(next.game!.self)
+    for (const sentAt of [1000, 30000, 30001]) {
+      const message = decode(encode(turnUpdate(next, sentAt, previous)))
+      if (message.type !== 'turn') throw new Error('Expected turn')
+      expect(applyTurn(previous, message, sentAt + 500000)).toStrictEqual({
+        ...next,
+        turnEndsAt: 530000,
+      })
+    }
   })
 })

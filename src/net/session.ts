@@ -74,6 +74,7 @@ export class Session {
   private ackTimer?: number
   private initialized = false
   private sequence = 0
+  private sentViews = new Map<string, TableView>()
   private acked = new Map<string, Pick<Command, 'id' | 'match' | 'revision'>>()
   private lastLock?: boolean
   private generation = 0
@@ -238,12 +239,11 @@ export class Session {
     if (!this.table?.players.some((p) => p.id === id)) return
     const view = project(this.table, id)
     const sentAt = Date.now()
-    this.network?.send(
-      id,
+    const message: GameMessage =
       change === 'turn'
-        ? { ...turnUpdate(view), sentAt, accepted }
-        : { type: 'state', view, sentAt },
-    )
+        ? { ...turnUpdate(view, sentAt, this.sentViews.get(id)), accepted }
+        : { type: 'state', view, sentAt }
+    if (this.network?.send(id, message)) this.sentViews.set(id, view)
   }
 
   private receive(id: string, message: GameMessage) {
@@ -272,8 +272,8 @@ export class Session {
         // A fallback snapshot can precede the receipt for the same revision.
         if (message.accepted && message.accepted === this.pending) this.clearPending()
         if (current && message.revision <= current.revision) return
-        const view = applyTurn(current, message)
-        if (view) this.update({ view: localView(view, message.sentAt) })
+        const view = applyTurn(current, message, Date.now())
+        if (view) this.update({ view })
         else this.network?.send(HOST, { type: 'sync' })
       } else if (message.type === 'state' && message.view?.code === this.ticket?.code) {
         if (
@@ -309,6 +309,8 @@ export class Session {
   private publish(change: 'full' | 'turn' = 'full', receipt?: { peer: string; accepted: string }) {
     const t = this.table
     if (!t) return
+    // Roster changes, rematches and reconnects replace every baseline.
+    if (change === 'full') this.sentViews.clear()
     t.revision++
     syncTurnClock(t)
     if (!t.game?.between) t.revealAt = null
@@ -441,6 +443,7 @@ export class Session {
     this.ticket = undefined
     this.lastLock = undefined
     this.acked.clear()
+    this.sentViews.clear()
     openAt('')
     this.update({ ...fresh(), error, deadline: undefined, inviteCode: undefined })
   }

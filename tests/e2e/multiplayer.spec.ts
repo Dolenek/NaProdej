@@ -222,9 +222,15 @@ for (const { size, mode, route, rounds, cards } of games) {
     else expect(bytes.relay).toBeGreaterThan(0)
     if (route === 'relay') expect(bytes.direct).toBe(0)
     else expect(bytes.direct).toBeGreaterThan(0)
-    // At least 10x below the measured JSON games, including lobby and acks.
-    if (route === 'direct' && size === 3) expect(bytes.direct).toBeLessThan(8500)
-    if (route === 'relay') expect(bytes.relay).toBeLessThan(size === 3 ? 22900 : 63400)
+    // At least 20x below the measured JSON games, including lobby and acks.
+    if (route === 'direct' && size === 3) {
+      expect(bytes.direct).toBeLessThan(4250)
+      expect(bytes.directFrames).toBeLessThan(190)
+    }
+    if (route === 'relay') {
+      expect(bytes.relay).toBeLessThan(size === 3 ? 8800 : 24000)
+      expect(bytes.relayFrames).toBeLessThan(size === 3 ? 380 : 820)
+    }
     console.log(info.title, bytes)
     await info.attach('Network bytes and game frame counts', {
       body: JSON.stringify(bytes),
