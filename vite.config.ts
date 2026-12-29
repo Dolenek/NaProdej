@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import react from '@vitejs/plugin-react'
 import sharp from 'sharp'
 import { defineConfig } from 'vitest/config'
+import { estateImages } from './server/art.ts'
 import { attachRooms } from './server/rooms.ts'
 
 // Generate before Vite resolves HTML, CSS and React imports so all three share
@@ -25,6 +26,7 @@ async function menuImages() {
 }
 
 export default defineConfig({
+  define: { __ESTATE_IMAGES__: JSON.stringify(estateImages('public')) },
   plugins: [
     react(),
     {

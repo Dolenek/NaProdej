@@ -1,3 +1,4 @@
+import { estateImages } from '../../server/art'
 import { create, expect, fits, leave, test } from './people'
 
 test('menu preloads just the visible background and three small card illustrations', async ({
@@ -164,6 +165,15 @@ test('all estates, language, rules, avatar picker and local preferences', async 
   const book = rules.locator('article')
   const cards = book.locator('[data-home] img')
   await expect(cards).toHaveCount(0)
+  const cached: string[] = []
+  p.on('response', (response) => {
+    const url = new URL(response.url())
+    if (
+      url.pathname.startsWith('/art/') &&
+      response.headers()['cache-control']?.includes('immutable')
+    )
+      cached.push(url.pathname + url.search)
+  })
   await book.locator('summary').click()
   await expect(cards).toHaveCount(30)
   const sizes = await cards.evaluateAll(async (images) =>
@@ -176,6 +186,7 @@ test('all estates, language, rules, avatar picker and local preferences', async 
     ),
   )
   expect(sizes.every(([w, h]) => w === 480 && h === 480)).toBe(true)
+  expect(cached.sort()).toEqual(estateImages('public').sort())
   expect(
     await book.evaluate(
       (el) => el.scrollHeight > el.clientHeight && el.scrollWidth === el.clientWidth,

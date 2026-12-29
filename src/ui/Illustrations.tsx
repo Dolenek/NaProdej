@@ -87,10 +87,12 @@ export function Avatar({ index, bot = false }: { index: number; bot?: boolean })
   )
 }
 
+declare const __ESTATE_IMAGES__: string[]
+
 export function PropertyCard({
   value,
   locked = false,
-  src = `/art/${value}.webp`,
+  src = __ESTATE_IMAGES__[value - 1],
 }: {
   value: number
   locked?: boolean

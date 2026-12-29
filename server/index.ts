@@ -1,14 +1,16 @@
 import { createServer } from 'node:http'
 import sirv from 'sirv'
+import { estateImages } from './art.ts'
 import { attachRooms } from './rooms.ts'
 
+const estates = new Set(estateImages('dist/client'))
 const serve = sirv('dist/client', {
   etag: true,
   gzip: true,
   brotli: true,
   setHeaders(response, path) {
-    // Vite fingerprints bundles. Artwork has stable paths, so revalidate it sooner.
-    const cache = path.startsWith('/assets/')
+    const immutable = path.startsWith('/assets/') || estates.has(response.req.url ?? '')
+    const cache = immutable
       ? 'public, max-age=31536000, immutable'
       : path.startsWith('/art/')
         ? 'public, max-age=86400'
