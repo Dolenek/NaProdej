@@ -100,7 +100,7 @@ describe('game updates', () => {
     expect(changes.game.players.every((p) => p === null)).toBe(true)
     expect(changes.game.market).toBeNull()
     expect(turnUpdate(next, 1000, other).game.self).toEqual(next.game!.self)
-    for (const sentAt of [1000, 30000, 30001]) {
+    for (const sentAt of [-100, 0, 63, 64, 1000, 30000, 30001]) {
       const message = decode(encode(turnUpdate(next, sentAt, previous)))
       if (message.type !== 'turn') throw new Error('Expected turn')
       expect(applyTurn(previous, message, sentAt + 500000)).toStrictEqual({

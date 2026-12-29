@@ -1,4 +1,5 @@
 import type { Round } from '../game/engine'
+import { TURN_MS } from '../game/table.ts'
 import type { Player, TableView } from '../game/table'
 import type { GameMessage } from './protocol'
 import type { GameChanges } from './updates'
@@ -9,9 +10,14 @@ import { MAX_SEATS } from './constants.ts'
 const SYNC = 0,
   PLAY = 1,
   ACK = 2,
-  STATE = 3,
-  TURN = 4,
-  TURN_ACK = 5
+  STATE = 3
+// A turn's low nibble names optional fields. The first match is by far
+// the most common, and a reveal normally has no active turn clock.
+const TURN = 0x10,
+  RECEIPT = 1,
+  MATCH = 2,
+  REVEAL = 4,
+  CLOCK = 8
 const phases = ['buy', 'sell', 'finished'] as const
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -59,16 +65,6 @@ function writeRound(out: number[], r: Round) {
   if (r.round < 1 || r.round > 15) throw new RangeError('Invalid round')
   out.push(r.round | (r.phase === 'sell' ? 16 : 0) | (r.automatic ? 32 : 0), r.trades.length)
   for (const t of r.trades) out.push((t.seat << 5) | t.home, t.amount)
-}
-
-// Keep the exact millisecond deadline, including an already elapsed one.
-// Zero means absent, odd values are nonnegative offsets, even ones negative.
-function remaining(out: number[], delta: number | null) {
-  if (delta === null) {
-    out.push(0)
-    return
-  }
-  integer(out, delta >= 0 ? delta * 2 + 1 : -delta * 2)
 }
 
 // Section mask: six seats, market, private hand. An empty array must
@@ -161,15 +157,24 @@ export function encode(message: GameMessage) {
       for (const r of game.history) writeRound(out, r)
     }
   } else {
-    if (message.accepted === undefined) out.push(TURN)
-    else {
-      out.push(TURN_ACK)
-      writeId(out, message.accepted)
+    const { accepted, match, revision, revealAt, remainingMs } = message
+    out.push(
+      TURN |
+        (accepted === undefined ? 0 : RECEIPT) |
+        (match === 1 ? 0 : MATCH) |
+        (revealAt === null ? 0 : REVEAL) |
+        (remainingMs === null ? 0 : CLOCK),
+    )
+    if (accepted !== undefined) writeId(out, accepted)
+    if (match !== 1) integer(out, match)
+    integer(out, revision)
+    if (revealAt !== null) integer(out, revealAt)
+    if (remainingMs !== null) {
+      // Fresh deadlines need one byte. Keep exact milliseconds even if the
+      // deadline elapsed or the host's wall clock moved backwards.
+      const elapsed = TURN_MS - remainingMs
+      integer(out, elapsed >= 0 ? elapsed * 2 : -elapsed * 2 - 1)
     }
-    integer(out, message.match)
-    integer(out, message.revision)
-    integer(out, message.revealAt ?? 0)
-    remaining(out, message.remainingMs)
     writeGame(out, message.game, message.completed)
     if (message.result) writeRound(out, message.result)
   }
@@ -210,7 +215,7 @@ export function decode(data: Uint8Array): GameMessage {
   }
   function readRemaining() {
     const n = uint()
-    return n === 0 ? null : n % 2 ? (n - 1) / 2 : -n / 2
+    return TURN_MS - (n % 2 ? -(n + 1) / 2 : n / 2)
   }
   function readRound(): Round {
     const header = byte()
@@ -299,6 +304,26 @@ export function decode(data: Uint8Array): GameMessage {
   }
   function read(): GameMessage {
     const tag = byte()
+    if ((tag & 0xf0) === TURN) {
+      const receipt = tag & RECEIPT ? { accepted: String(uint()) } : {}
+      const match = tag & MATCH ? uint() : 1
+      const revision = uint()
+      const revealAt = tag & REVEAL ? uint() : null
+      const remainingMs = tag & CLOCK ? readRemaining() : null
+      const { game, completed } = readGame()
+      const result = game.between ? readRound() : undefined
+      return {
+        type: 'turn',
+        ...receipt,
+        match,
+        revision,
+        revealAt,
+        remainingMs,
+        game,
+        completed,
+        result,
+      }
+    }
     switch (tag) {
       case SYNC:
         return { type: 'sync' }
@@ -346,27 +371,6 @@ export function decode(data: Uint8Array): GameMessage {
           type: 'state',
           sentAt,
           view: { code, seat, mode, match, revision, revealAt, turnEndsAt, players, game },
-        }
-      }
-      case TURN_ACK:
-      case TURN: {
-        const receipt = tag === TURN_ACK ? { accepted: String(uint()) } : {}
-        const match = uint(),
-          revision = uint()
-        const revealAt = uint() || null,
-          remainingMs = readRemaining()
-        const { game, completed } = readGame()
-        const result = game.between ? readRound() : undefined
-        return {
-          type: 'turn',
-          ...receipt,
-          match,
-          revision,
-          revealAt,
-          remainingMs,
-          game,
-          completed,
-          result,
         }
       }
       default:
