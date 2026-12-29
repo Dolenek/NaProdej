@@ -1,9 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { addressed, MAX_FRAME, SIGNAL, unpack } from '../src/net/frames'
+import { addressed, groupFrames, MAX_FRAME, SIGNAL, unpack, unpackTargets } from '../src/net/frames'
 import { decodeSignal, encodeSignal } from '../src/net/signals'
 import type { Signal } from '../src/net/signals'
 
 describe('WebSocket forwarding', () => {
+  it('only shares identical messages and preserves every address across guest turnover', () => {
+    const data = Uint8Array.of(17, 8, 1)
+    const different = Uint8Array.of(17, 8, 2)
+    const shorter = data.slice(0, -1)
+    const originals = [
+      { id: '1', data },
+      { id: '3', data: different },
+      { id: '5', data: shorter },
+      { id: '8', data: data.slice() },
+      { id: '9', data },
+    ]
+    const frames = groupFrames(originals)
+    expect(frames).toHaveLength(4)
+    expect(unpackTargets(frames[0])).toEqual({ ids: ['1', '8'], data })
+    for (const { id, data } of originals) {
+      const received = frames.map(unpackTargets).filter((f) => f?.ids.includes(id))
+      expect(received.map((f) => f!.data)).toEqual([data])
+    }
+    // Enumerate all permitted masks, including mixed direct and relay tables.
+    for (let mask = 0; mask <= 255; mask++) {
+      const ids = Array.from({ length: 8 }, (_, i) => String(i + 1)).filter(
+        (_, i) => mask & (1 << i),
+      )
+      const frame = Uint8Array.of(0, mask, ...data)
+      if (ids.length < 2 || ids.length > 5) expect(unpackTargets(frame)).toBeNull()
+      else {
+        expect(groupFrames(ids.map((id) => ({ id, data })))).toEqual([frame])
+        expect(unpackTargets(frame)).toEqual({ ids, data })
+      }
+    }
+    expect(unpackTargets(Uint8Array.of(0, 3))).toBeNull()
+    const large = new Uint8Array(MAX_FRAME + 3)
+    large[1] = 3
+    expect(unpackTargets(large)).toBeNull()
+  })
+
   it('uses a compact address without truncating later guests or nonzero buffer offsets', () => {
     const data = Uint8Array.of(SIGNAL, 3, 0)
     for (const id of ['1', '254', '255', '256', '65536', '4294967295']) {

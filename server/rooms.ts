@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { HOST, HOST_WAIT, MAX_SEATS } from '../src/net/constants.ts'
-import { addressed, unpack } from '../src/net/frames.ts'
+import { addressed, unpack, unpackTargets } from '../src/net/frames.ts'
 import { incoming, protocolPath, VERSION } from '../src/net/protocol.ts'
 import type { Failure, Notification, Packet, PeerInfo } from '../src/net/protocol.ts'
 
@@ -187,12 +187,17 @@ export function attachRooms(server: Server, options: { hostWait?: number; stun?:
         if (ws !== member.socket || !room.members.has(member.info.id)) return
         // Signaling and game frames share the same room and rate limits.
         // The socket determines a guest's identity and only possible peer.
-        const host = member === room.host
-        const frame = unpack(bytes, host)
-        if (!frame) return reject(ws, 'invalid')
-        if (!hasCapacity(frame.id)) return reject(ws, 'busy')
-        if (host) send(room.members.get(frame.id)?.socket, frame.data)
-        else send(room.host.socket, addressed(member.info.id, frame.data))
+        if (member === room.host) {
+          const frame = unpackTargets(bytes)
+          if (!frame) return reject(ws, 'invalid')
+          if (!frame.ids.every(hasCapacity)) return reject(ws, 'busy')
+          for (const id of frame.ids) send(room.members.get(id)?.socket, frame.data)
+        } else {
+          const frame = unpack(bytes, false)
+          if (!frame) return reject(ws, 'invalid')
+          if (!hasCapacity()) return reject(ws, 'busy')
+          send(room.host.socket, addressed(member.info.id, frame.data))
+        }
         return
       }
       let value: unknown

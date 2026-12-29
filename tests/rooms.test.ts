@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { attachRooms } from '../server/rooms'
-import { addressed, SIGNAL, unpack } from '../src/net/frames'
+import { addressed, groupFrames, SIGNAL, unpack } from '../src/net/frames'
 import { VERSION } from '../src/net/protocol'
 import type { Notification, Packet } from '../src/net/protocol'
 
@@ -55,6 +55,30 @@ async function client(code?: string, token?: string) {
 }
 
 describe('room service', () => {
+  it('delivers shared frames only to the selected guests and never lets a guest multicast', async () => {
+    const host = await client()
+    const { ticket } = await host.next('welcome')
+    const guests = []
+    for (let i = 0; i < 3; i++) {
+      const peer = await client(ticket.code)
+      const { ticket: seat } = await peer.next('welcome')
+      await host.next('joined')
+      guests.push({ peer, id: seat.id })
+    }
+    const common = Buffer.from('public')
+    const [frame] = groupFrames([guests[0], guests[2]].map(({ id }) => ({ id, data: common })))
+    guests[1].peer.ws.send(frame)
+    expect(unpack(await host.frame(), true)).toEqual({ id: guests[1].id, data: Buffer.from(frame) })
+    host.ws.send(frame)
+    for (const { id } of guests) host.relay(id, 'private-' + id)
+    for (const [index, { peer, id }] of guests.entries()) {
+      if (index !== 1) expect(await peer.frame()).toEqual(common)
+      expect((await peer.frame()).toString()).toBe('private-' + id)
+    }
+    host.ws.send(Buffer.of(0, 255, 12))
+    expect((await host.next('error')).reason).toBe('invalid')
+  })
+
   it('rejects invalid binary lengths and never recycles a removed address', async () => {
     const host = await client()
     const { ticket } = await host.next('welcome')

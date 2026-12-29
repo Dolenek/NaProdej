@@ -37,6 +37,7 @@ import { applyTurn, turnUpdate } from './updates'
 import type { Route } from './transport'
 
 type Status = 'home' | 'connecting' | 'online' | 'retry' | 'waiting'
+type Receipt = { peer: string; accepted: string }
 interface Snapshot {
   status: Status
   view: TableView | null
@@ -223,7 +224,7 @@ export class Session {
     const t = this.table
     const current = t.players.find((p) => p.id === peer.id)
     if (current && current.offlineSince === null) {
-      this.sendView(peer.id)
+      this.sendViews({ only: peer.id })
       return
     }
     const used = t.players.some((p) => p.avatar === peer.avatar)
@@ -235,20 +236,35 @@ export class Session {
     this.publish()
   }
 
-  private sendView(id: string, change: 'full' | 'turn' = 'full', accepted?: string) {
-    if (!this.table?.players.some((p) => p.id === id)) return
-    const view = project(this.table, id)
+  private sendViews({
+    change,
+    receipt,
+    only,
+  }: {
+    change?: 'full' | 'turn'
+    receipt?: Receipt
+    only?: string
+  }) {
+    const t = this.table
+    if (!t || !this.network) return
     const sentAt = Date.now()
-    const message: GameMessage =
-      change === 'turn'
-        ? { ...turnUpdate(view, sentAt, this.sentViews.get(id)), accepted }
-        : { type: 'state', view, sentAt }
-    if (this.network?.send(id, message)) this.sentViews.set(id, view)
+    const updates = []
+    for (const { id, bot, offlineSince } of t.players) {
+      if (bot || id === HOST || offlineSince !== null || (only && id !== only)) continue
+      const view = project(t, id)
+      const accepted = receipt?.peer === id ? receipt.accepted : undefined
+      const message: GameMessage =
+        change === 'turn'
+          ? { ...turnUpdate(view, sentAt, this.sentViews.get(id)), accepted }
+          : { type: 'state', view, sentAt }
+      updates.push({ id, view, message })
+    }
+    for (const { id, view } of this.network.sendViews(updates)) this.sentViews.set(id, view)
   }
 
   private receive(id: string, message: GameMessage) {
     if (this.table) {
-      if (message.type === 'sync') this.sendView(id)
+      if (message.type === 'sync') this.sendViews({ only: id })
       if (message.type !== 'play') return
       const parsed = command.safeParse(message.command)
       if (!parsed.success) return
@@ -263,7 +279,7 @@ export class Session {
         this.acked.set(id, { id: action.id, match: action.match, revision: action.revision })
         this.publish('turn', { peer: id, accepted: action.id })
       } else {
-        this.sendView(id)
+        this.sendViews({ only: id })
         this.network?.send(id, { type: 'ack', id: action.id, ok })
       }
     } else if (id === HOST) {
@@ -306,7 +322,7 @@ export class Session {
     )
   }
 
-  private publish(change: 'full' | 'turn' = 'full', receipt?: { peer: string; accepted: string }) {
+  private publish(change: 'full' | 'turn' = 'full', receipt?: Receipt) {
     const t = this.table
     if (!t) return
     // Roster changes, rematches and reconnects replace every baseline.
@@ -320,10 +336,7 @@ export class Session {
       this.lastLock = !!t.game
       this.network.lock(this.lastLock)
     }
-    for (const p of t.players) {
-      if (!p.bot && p.id !== HOST && p.offlineSince === null)
-        this.sendView(p.id, change, receipt?.peer === p.id ? receipt.accepted : undefined)
-    }
+    this.sendViews({ change, receipt })
     this.update({ view: project(t, HOST) })
     this.schedule()
   }

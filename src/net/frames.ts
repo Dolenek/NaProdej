@@ -1,4 +1,4 @@
-import { HOST } from './constants.ts'
+import { HOST, MAX_SEATS } from './constants.ts'
 
 // These tags are reserved for WebSocket control traffic. Game messages
 // use the same bytes over WebRTC and through the room service.
@@ -9,6 +9,7 @@ export const MAX_FRAME = 24576
 // Only the host's socket needs a guest address. IDs are monotonic within
 // a room. After many joins an extended address still identifies a unique seat.
 const EXTENDED = 255
+const GROUP = 0
 
 export function addressed(id: string, data: Uint8Array) {
   const n = Number(id)
@@ -28,4 +29,41 @@ export function unpack(frame: Uint8Array, host: boolean) {
   const n = prefix === 1 ? frame[0] : new DataView(frame.buffer, frame.byteOffset).getUint32(1)
   if (!n || (prefix === 5 && n < EXTENDED)) return null
   return { id: String(n), data: frame.subarray(prefix) }
+}
+
+// Host to server only. An explicit bitmap covers guest IDs 1–8. Later
+// arrivals keep their unique addresses and get individual frames.
+export function groupFrames(packets: { id: string; data: Uint8Array }[]) {
+  const groups: { id: string; mask: number; data: Uint8Array }[] = []
+  for (const { id, data } of packets) {
+    const n = Number(id)
+    const bit = Number.isInteger(n) && n >= 1 && n <= 8 ? 1 << (n - 1) : 0
+    // Compare the entire encoded private message, including any receipt.
+    const same =
+      bit &&
+      groups.find(
+        (g) => g.mask && g.data.length === data.length && data.every((v, i) => v === g.data[i]),
+      )
+    if (same) same.mask |= bit
+    else groups.push({ id, mask: bit, data })
+  }
+  return groups.map(({ id, mask, data }) => {
+    if (!(mask & (mask - 1))) return addressed(id, data) // zero or one bit
+    const frame = new Uint8Array(2 + data.length)
+    frame.set([GROUP, mask])
+    frame.set(data, 2)
+    return frame
+  })
+}
+
+export function unpackTargets(frame: Uint8Array) {
+  if (frame[0] !== GROUP) {
+    const single = unpack(frame, true)
+    return single && { ids: [single.id], data: single.data }
+  }
+  if (frame.length <= 2 || frame.length > MAX_FRAME + 2) return null
+  const ids = []
+  for (let i = 0; i < 8; i++) if (frame[1] & (1 << i)) ids.push(String(i + 1))
+  if (ids.length < 2 || ids.length >= MAX_SEATS) return null
+  return { ids, data: frame.subarray(2) }
 }

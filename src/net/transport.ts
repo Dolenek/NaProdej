@@ -1,6 +1,6 @@
 import { HOST, HOST_WAIT } from './constants'
 import { decode, encode } from './codec'
-import { addressed, FALLBACK, MAX_FRAME, SIGNAL, unpack } from './frames'
+import { addressed, FALLBACK, groupFrames, MAX_FRAME, SIGNAL, unpack } from './frames'
 import { decodeSignal, encodeSignal } from './signals'
 import type { Signal } from './signals'
 import { VERSION, protocolPath } from './protocol'
@@ -249,6 +249,23 @@ export class Transport {
       return
     }
     this.handlers.message(pair.peer.id, message)
+  }
+
+  // Synchronous fan-out of a single host revision. Never wait for another
+  // turn or combine messages across routes, sessions or connections.
+  sendViews<T extends { id: string; message: GameMessage }>(updates: T[]) {
+    const relayed: T[] = []
+    const sent: T[] = []
+    for (const update of updates) {
+      if (this.connections.get(update.id)?.route === 'relay') relayed.push(update)
+      else if (this.send(update.id, update.message)) sent.push(update)
+    }
+    if (relayed.length && this.socket?.readyState === WebSocket.OPEN) {
+      const packets = relayed.map(({ id, message }) => ({ id, data: encode(message) }))
+      for (const frame of groupFrames(packets)) this.socket.send(frame)
+      sent.push(...relayed)
+    }
+    return sent
   }
 
   send(id: string, message: GameMessage) {

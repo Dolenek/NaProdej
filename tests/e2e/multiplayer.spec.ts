@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { FALLBACK, SIGNAL, unpack } from '../../src/net/frames'
+import { FALLBACK, SIGNAL, unpack, unpackTargets } from '../../src/net/frames'
 import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
 
 async function usage(pages: Page[]) {
@@ -11,7 +11,7 @@ async function usage(pages: Page[]) {
     (host: boolean) =>
     ({ payload }: { payload: string | Buffer }) => {
       if (Buffer.isBuffer(payload)) {
-        const frame = unpack(payload, host)
+        const frame = host ? unpackTargets(payload) : unpack(payload, false)
         if (!frame) throw new Error('Malformed WebSocket frame')
         const tag = frame.data[0]
         if (tag === SIGNAL || tag === FALLBACK) bytes.control += payload.byteLength
@@ -222,14 +222,14 @@ for (const { size, mode, route, rounds, cards } of games) {
     else expect(bytes.relay).toBeGreaterThan(0)
     if (route === 'relay') expect(bytes.direct).toBe(0)
     else expect(bytes.direct).toBeGreaterThan(0)
-    // At least 20x below the measured JSON games, including lobby and acks.
+    // At least 25x below the measured JSON games, including lobby and acks.
     if (route === 'direct' && size === 3) {
-      expect(bytes.direct).toBeLessThan(4250)
+      expect(bytes.direct).toBeLessThan(3400)
       expect(bytes.directFrames).toBeLessThan(190)
     }
     if (route === 'relay') {
-      expect(bytes.relay).toBeLessThan(size === 3 ? 8800 : 24000)
-      expect(bytes.relayFrames).toBeLessThan(size === 3 ? 380 : 820)
+      expect(bytes.relay).toBeLessThan(size === 3 ? 6500 : 13200)
+      expect(bytes.relayFrames).toBeLessThan(size === 3 ? 350 : 635)
     }
     console.log(info.title, bytes)
     await info.attach('Network bytes and game frame counts', {
