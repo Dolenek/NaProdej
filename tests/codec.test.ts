@@ -9,6 +9,25 @@ import { applyTurn, turnUpdate } from '../src/net/updates'
 const id = '4294967295'
 
 describe('binary game protocol', () => {
+  it('keeps player IDs, Unicode, bots and disconnect times intact in a full lobby', () => {
+    const table = createTable('000007', 'Štěpán 🏡', 0, 'shortage')
+    const names = ['"Jiří" \\', '庭園', 'Půl\ud83d', '🔑'.repeat(9), 'Zoe']
+    const ids = ['4294967295', '255', '1', 'stand-in-4', 'bot-5']
+    names.forEach((name, i) => {
+      join(table, {
+        ...makePlayer(ids[i], name, i + 1),
+        bot: i >= 3,
+        offlineSince: i === 0 ? 0 : i === 1 ? 1_800_000_000_000 : null,
+      })
+    })
+    const snapshot = { type: 'state', view: project(table, '1'), sentAt: Date.now() } as const
+    const packet = encode(snapshot)
+    expect(decode(packet)).toStrictEqual(snapshot)
+    for (let n = 0; n < packet.length; n++) expect(() => decode(packet.subarray(0, n))).toThrow()
+    table.players[0].avatar = 8
+    expect(() => encode({ ...snapshot, view: project(table, '1') })).toThrow()
+  })
+
   it('preserves command identity, all moves and acknowledgements', () => {
     const messages: GameMessage[] = [
       { type: 'sync' },

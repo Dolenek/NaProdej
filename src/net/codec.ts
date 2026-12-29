@@ -2,6 +2,7 @@ import type { Round } from '../game/engine'
 import type { Player, TableView } from '../game/table'
 import type { GameMessage } from './protocol'
 import type { GameChanges } from './updates'
+import { MAX_SEATS } from './constants.ts'
 
 // Both routes use ordered, reliable frames. applyTurn checks the exact
 // predecessor before reusing sections absent from a turn.
@@ -13,21 +14,34 @@ const SYNC = 0,
   TURN_ACK = 5
 const phases = ['buy', 'sell', 'finished'] as const
 const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { fatal: true })
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
-type Roster = [string, string, number, boolean, number | null][]
+// IDs and names are short. Preserve JSON's escaping of lone UTF-16 surrogates
+// (e.g. an emoji split by a nickname length limit) instead of replacing them.
+function writeText(out: number[], value: string) {
+  const data = encoder.encode(JSON.stringify(value).slice(1, -1))
+  if (data.length > 255) throw new RangeError('Roster field too long')
+  out.push(data.length, ...data)
+}
 
 function writeTable(out: number[], table: TableView) {
-  const roster: Roster = table.players.map((p) => [p.id, p.name, p.avatar, p.bot, p.offlineSince])
-  const data = encoder.encode(JSON.stringify(roster))
+  const { players, seat } = table
+  if (players.length > MAX_SEATS || seat < 0 || seat >= players.length)
+    throw new RangeError('Invalid seat')
   integer(out, Number(table.code))
-  out.push(table.seat, Number(table.mode === 'shortage'))
+  out.push((players.length << 4) | (seat << 1) | Number(table.mode === 'shortage'))
   integer(out, table.match)
   integer(out, table.revision)
   integer(out, table.revealAt ?? 0)
   integer(out, table.turnEndsAt ?? 0)
-  integer(out, data.length)
-  out.push(...data)
+  for (const p of players) {
+    if (!Number.isInteger(p.avatar) || p.avatar < 0 || p.avatar > 5)
+      throw new RangeError('Invalid avatar')
+    out.push(p.avatar | (p.bot ? 8 : 0) | (p.offlineSince === null ? 0 : 16))
+    if (p.offlineSince !== null) integer(out, p.offlineSince)
+    writeText(out, p.id)
+    writeText(out, p.name)
+  }
 }
 
 // Most values (ranks, seats, bills, counts) fit in one byte. Use unsigned
@@ -137,7 +151,6 @@ export function encode(message: GameMessage) {
     integer(out, revision)
     out.push(round, move.kind === 'pass' ? 0 : move.kind === 'bid' ? move.amount : 32 + move.home)
   } else if (message.type === 'state') {
-    // Infrequent snapshots keep names and roster metadata in JSON.
     const { game } = message.view
     out.push(STATE)
     integer(out, message.sentAt)
@@ -180,6 +193,20 @@ export function decode(data: Uint8Array): GameMessage {
   }
   function list<T>(read: () => T, length = byte()) {
     return Array.from({ length }, read)
+  }
+  function readText(): string {
+    const length = byte()
+    if (pos + length > data.length) throw new RangeError('Truncated roster')
+    const value = decoder.decode(data.subarray(pos, pos + length))
+    pos += length
+    return JSON.parse('"' + value + '"')
+  }
+  function readPlayer(): Player {
+    const flags = byte()
+    const avatar = flags & 7
+    if (flags > 31 || avatar > 5) throw new RangeError('Invalid player')
+    const offlineSince = flags & 16 ? uint() : null
+    return { id: readText(), name: readText(), avatar, bot: !!(flags & 8), offlineSince }
   }
   function readRemaining() {
     const n = uint()
@@ -302,27 +329,18 @@ export function decode(data: Uint8Array): GameMessage {
       case STATE: {
         const sentAt = uint()
         const code = String(uint()).padStart(6, '0')
-        const seat = byte(),
-          mode = byte() ? 'shortage' : 'classic'
+        const header = byte(),
+          count = header >> 4,
+          seat = (header >> 1) & 7,
+          mode = header & 1 ? 'shortage' : 'classic'
+        if (count > MAX_SEATS || seat >= count) throw new RangeError('Invalid seat')
         const match = uint(),
           revision = uint(),
           revealAt = uint() || null,
           turnEndsAt = uint() || null
-        const size = uint()
-        const roster: Roster = JSON.parse(decoder.decode(data.subarray(pos, pos + size)))
-        const players: Player[] = roster.map(([id, name, avatar, bot, offlineSince]) => ({
-          id,
-          name,
-          avatar,
-          bot,
-          offlineSince,
-        }))
-        pos += size
+        const players = list(readPlayer, count)
         const game = byte() ? readSnapshot() : null
-        if (
-          seat >= players.length ||
-          (game && (game.players.length !== players.length || game.mode !== mode))
-        )
+        if (game && (game.players.length !== count || game.mode !== mode))
           throw new RangeError('Inconsistent snapshot')
         return {
           type: 'state',

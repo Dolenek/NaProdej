@@ -2,7 +2,7 @@ import { z } from 'zod/mini'
 import type { TableView } from '../game/table.ts'
 import type { TurnUpdate } from './updates.ts'
 
-export const VERSION = 3
+export const VERSION = 4
 export const protocolPath = '/socket'
 export const identity = z.object({
   name: z.string().check(z.trim(), z.minLength(1), z.maxLength(18), z.regex(/^[^\p{Cc}\p{Cf}]+$/u)),
