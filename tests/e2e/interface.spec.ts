@@ -8,6 +8,7 @@ test('menu preloads just the visible background and three small card illustratio
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(page.locator('.fan img')).toHaveCount(3)
     const images = await page.evaluate(async () => {
+      await document.fonts.ready
       const cards = [...document.querySelectorAll<HTMLImageElement>('.fan img')]
       await Promise.all(cards.map((card) => card.decode()))
       const background = getComputedStyle(
@@ -15,6 +16,9 @@ test('menu preloads just the visible background and three small card illustratio
         '::before',
       ).backgroundImage
       return {
+        fontBytes: (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+          .filter((r) => /\.woff2?$/.test(r.name))
+          .reduce((sum, r) => sum + r.encodedBodySize, 0),
         urls: performance
           .getEntriesByType('resource')
           .filter((r) => /\.(webp|avif)$/.test(r.name))
@@ -27,10 +31,32 @@ test('menu preloads just the visible background and three small card illustratio
       }
     })
     expect(images.urls).toHaveLength(4)
+    expect(images.fontBytes).toBeGreaterThan(0)
+    expect(images.fontBytes).toBeLessThan(72_000)
     expect(images.urls.sort()).toEqual(images.preloads.sort())
     expect(images.widths).toEqual([288, 288, 288])
     expect(images.background.includes('town-portrait')).toBe(screen === 'phone')
   }
+})
+
+test('less common nickname characters can still load the original faces', async ({ person }) => {
+  const page = await person()
+  await page.goto('/')
+  await page.getByTestId('solo-menu').click()
+  await page.locator('#nickname').fill('Jiří')
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.ready
+    const used = new Set([...document.fonts].filter((face) => face.status === 'loaded'))
+    const body = '600 18px "IBM Plex Sans Variable"'
+    const heading = '600 26px "Bitter Variable"'
+    return Promise.all(
+      [body, heading].map(async (font) => {
+        const extra = await document.fonts.load(font, 'Ŵ')
+        return extra.some((face) => face.status === 'loaded' && !used.has(face))
+      }),
+    )
+  })
+  expect(loaded).toEqual([true, true])
 })
 
 test('a saved solo game fits on a small ticket and opens the same table', async ({ person }) => {

@@ -2,6 +2,7 @@
 @import '@fontsource-variable/bitter/index.css';
 @import '@fontsource-variable/bitter/wght-italic.css';
 @import '@fontsource/barlow-condensed/800.css';
+@import '../fonts/ui.css';
 
 :root {
   font-family: 'IBM Plex Sans Variable', sans-serif;
