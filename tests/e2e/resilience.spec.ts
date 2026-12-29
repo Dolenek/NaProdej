@@ -108,6 +108,68 @@ test('a guest missing a reveal recovers its private hand before the next bid', a
   await expect(observer.getByRole('alert')).toHaveCount(0)
 })
 
+for (const dropped of ['command', 'receipt'] as const) {
+  test(`an in-flight bid survives WebRTC losing its ${dropped} before fallback`, async ({
+    person,
+  }) => {
+    const players = await Promise.all([person(), person(), person()])
+    const [host, guest] = players
+    await guest.addInitScript((dropped) => {
+      let armed = false
+      window.addEventListener('drop-next', () => {
+        armed = true
+      })
+      if (dropped === 'receipt') {
+        const Native = window.RTCPeerConnection
+        window.RTCPeerConnection = class extends Native {
+          constructor(config?: RTCConfiguration) {
+            super(config)
+            this.addEventListener('datachannel', ({ channel }) => {
+              channel.addEventListener('message', (e) => {
+                if (!armed) return
+                armed = false
+                e.stopImmediatePropagation()
+                document.documentElement.dataset.dropped = dropped
+                channel.close()
+              })
+            })
+          }
+        }
+      } else {
+        const send = RTCDataChannel.prototype.send
+        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: ArrayBuffer) {
+          if (armed) {
+            armed = false
+            document.documentElement.dataset.dropped = dropped
+            queueMicrotask(() => this.close())
+            return
+          }
+          Reflect.apply(send, this, [data])
+        } as typeof send
+      }
+    }, dropped)
+    await humanRoom(players)
+    await expect(host.locator('[data-route=direct]')).toHaveCount(2)
+    await start(players)
+    for (let i = 0; i < 2 && (await currentPlayer(players)) !== guest; i++)
+      await move(players, 'bid')
+    expect((await currentPlayer(players)) === guest).toBe(true)
+    await guest.evaluate(() => window.dispatchEvent(new Event('drop-next')))
+    await guest.getByTestId('bid').click()
+    // The guest must recover without waiting for the 6.5 second command timeout.
+    await expect(guest.locator('html')).toHaveAttribute('data-dropped', dropped)
+    await expect(host.locator('.seat').nth(2)).toHaveClass(/active/, { timeout: 3000 })
+    await expect(guest.getByTestId('auction')).toHaveCount(0, { timeout: 3000 })
+    await move(players, 'bid')
+    await move(players, 'bid')
+    await expect(guest.getByTestId('bid')).toBeEnabled({ timeout: 2500 })
+    await expect(guest.getByRole('alert')).toHaveCount(0)
+    await expect(guest.locator('.seat-status')).toHaveText(
+      await host.locator('.seat-status').allTextContents(),
+    )
+  })
+}
+
 test('mixed room switches just one failed WebRTC link to relay', async ({ person }) => {
   const host = await person()
   const a = await person({ screen: 'phone' })

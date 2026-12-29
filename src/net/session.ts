@@ -71,7 +71,7 @@ export class Session {
   private ticket?: Ticket
   private network?: Transport
   private timer?: number
-  private pending?: string
+  private pending?: Command
   private ackTimer?: number
   private initialized = false
   private sequence = 0
@@ -220,7 +220,14 @@ export class Session {
 
   private ready(peer: PeerInfo, route: Route) {
     this.update({ routes: { ...this.snapshot.routes, [peer.id]: route } })
-    if (!this.table) return
+    if (!this.table) {
+      // The channel may close after send() accepted the bytes but before
+      // the host got them, or before its receipt arrived. The host can
+      // identify either case from the original command and revision.
+      if (route === 'relay' && peer.id === HOST && this.pending)
+        this.network?.send(HOST, { type: 'play', command: this.pending })
+      return
+    }
     const t = this.table
     const current = t.players.find((p) => p.id === peer.id)
     if (current && current.offlineSince === null) {
@@ -286,7 +293,7 @@ export class Session {
       const current = this.snapshot.view
       if (message.type === 'turn') {
         // A fallback snapshot can precede the receipt for the same revision.
-        if (message.accepted && message.accepted === this.pending) this.clearPending()
+        if (message.accepted && message.accepted === this.pending?.id) this.clearPending()
         if (current && message.revision <= current.revision) return
         const view = applyTurn(current, message, Date.now())
         if (view) this.update({ view })
@@ -303,7 +310,7 @@ export class Session {
           status: 'online',
           deadline: undefined,
         })
-      } else if (message.type === 'ack' && message.id === this.pending) {
+      } else if (message.type === 'ack' && message.id === this.pending?.id) {
         this.clearPending()
         if (!message.ok) this.update({ error: 'stale' })
       }
@@ -387,7 +394,7 @@ export class Session {
     if (this.table) {
       if (submit(this.table, HOST, cmd)) this.publish('turn')
     } else if (this.network?.send(HOST, { type: 'play', command: cmd })) {
-      this.pending = cmd.id
+      this.pending = cmd
       this.update({ pending: true })
       this.ackTimer = window.setTimeout(() => {
         this.clearPending()
