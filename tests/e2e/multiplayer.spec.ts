@@ -1,79 +1,6 @@
 import type { Page } from '@playwright/test'
-import { FALLBACK, SIGNAL, unpack, unpackTargets } from '../../src/net/frames'
+import { usage } from './network'
 import { advance, currentPlayer, expect, fits, humanRoom, move, start, test } from './people'
-
-async function usage(pages: Page[]) {
-  // Count each direction at every client. A forwarded message is counted once
-  // on the server's input and once on its output. No HTTP, TCP or TLS headers.
-  const bytes = { control: 0, relay: 0 }
-  let relayFrames = 0
-  const record =
-    (host: boolean) =>
-    ({ payload }: { payload: string | Buffer }) => {
-      if (Buffer.isBuffer(payload)) {
-        const frame = host ? unpackTargets(payload) : unpack(payload, false)
-        if (!frame) throw new Error('Malformed WebSocket frame')
-        const tag = frame.data[0]
-        if (tag === SIGNAL || tag === FALLBACK) bytes.control += payload.byteLength
-        else {
-          bytes.relay += payload.byteLength
-          relayFrames++
-        }
-        return
-      }
-      const { op, reason } = JSON.parse(payload)
-      if (op === 'error') console.error('Room error:', reason)
-      bytes.control += Buffer.byteLength(payload)
-    }
-  for (const p of pages)
-    p.on('websocket', (ws) => {
-      if (!ws.url().endsWith('/socket')) return
-      const count = record(p === pages[0])
-      ws.on('framesent', count)
-      ws.on('framereceived', count)
-    })
-  await Promise.all(
-    pages.map((page) =>
-      page.addInitScript(() => {
-        if (!window.RTCDataChannel) return
-        const send = RTCDataChannel.prototype.send
-        const encoder = new TextEncoder()
-        RTCDataChannel.prototype.send = function (
-          this: RTCDataChannel,
-          data: string | ArrayBuffer,
-        ) {
-          const size = typeof data === 'string' ? encoder.encode(data).length : data.byteLength
-          Reflect.apply(send, this, [data])
-          window.directBytes = (window.directBytes ?? 0) + size
-          window.directFrames = (window.directFrames ?? 0) + 1
-        } as typeof send
-      }),
-    ),
-  )
-  return async () => {
-    const sent = await Promise.all(
-      pages.map((p) =>
-        p.evaluate(() => ({
-          size: window.directBytes ?? 0,
-          count: window.directFrames ?? 0,
-        })),
-      ),
-    )
-    return {
-      ...bytes,
-      direct: sent.reduce((sum, n) => sum + n.size, 0),
-      relayFrames,
-      directFrames: sent.reduce((sum, n) => sum + n.count, 0),
-    }
-  }
-}
-
-declare global {
-  interface Window {
-    directBytes?: number
-    directFrames?: number
-  }
-}
 
 const games = [
   { size: 3, mode: 'classic', route: 'direct', rounds: 10, cards: 30 },
@@ -218,6 +145,8 @@ for (const { size, mode, route, rounds, cards } of games) {
       expect(await p.getByTestId('score').allTextContents()).toEqual(rows)
     await Promise.all(players.map(fits))
     const bytes = await measure()
+    expect(bytes.wsFramed).toBeGreaterThan(bytes.relay + bytes.control)
+    if (bytes.direct) expect(bytes.rtcTransport).toBeGreaterThanOrEqual(bytes.direct)
     if (route === 'direct') expect(bytes.relay).toBe(0)
     else expect(bytes.relay).toBeGreaterThan(0)
     if (route === 'relay') expect(bytes.direct).toBe(0)
@@ -232,7 +161,7 @@ for (const { size, mode, route, rounds, cards } of games) {
       expect(bytes.relayFrames).toBeLessThan(size === 3 ? 350 : 635)
     }
     console.log(info.title, bytes)
-    await info.attach('Network bytes and game frame counts', {
+    await info.attach('Application payload, transport bytes and game frame counts', {
       body: JSON.stringify(bytes),
       contentType: 'application/json',
     })
