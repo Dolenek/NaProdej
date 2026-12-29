@@ -40,6 +40,16 @@ export default defineConfig({
       },
     },
   ],
-  build: { outDir: 'dist/client' },
+  build: {
+    outDir: 'dist/client',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Reuse dependencies across app releases. Keep lazy Motion features lazy.
+          groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/].*\.m?js$/, tags: ['$initial'] }],
+        },
+      },
+    },
+  },
   test: { include: ['tests/**/*.test.ts'] },
 })
