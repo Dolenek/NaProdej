@@ -4,15 +4,8 @@ import { addressed, FALLBACK, groupFrames, MAX_FRAME, SIGNAL, unpack } from './f
 import { decodeSignal, encodeSignal } from './signals'
 import type { Signal } from './signals'
 import { VERSION, protocolPath } from './protocol'
-import type {
-  Failure,
-  GameMessage,
-  Notification,
-  Packet,
-  PeerInfo,
-  Profile,
-  Ticket,
-} from './protocol'
+import type { Packet } from './packets'
+import type { Failure, GameMessage, Notification, PeerInfo, Profile, Ticket } from './protocol'
 
 export type Route = 'direct' | 'relay'
 interface Handlers {

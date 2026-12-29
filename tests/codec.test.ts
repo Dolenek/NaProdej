@@ -9,6 +9,24 @@ import { applyTurn, turnUpdate } from '../src/net/updates'
 const id = '4294967295'
 
 describe('binary game protocol', () => {
+  it('only accepts defined move codes and positive matches and rounds', () => {
+    const play = encode({
+      type: 'play',
+      command: { id: '1', match: 1, revision: 0, round: 1, move: { kind: 'pass' } },
+    })
+    for (let n = 0; n < 256; n++) {
+      play[play.length - 1] = n
+      if (n <= 28 || (n >= 33 && n <= 62)) expect(encode(decode(play))).toEqual(play)
+      else expect(() => decode(play)).toThrow('Invalid move')
+    }
+    play[play.length - 1] = 0
+    for (const index of [2, 4]) {
+      const bad = play.slice()
+      bad[index] = 0
+      expect(() => decode(bad)).toThrow('Invalid command')
+    }
+  })
+
   it('keeps player IDs, Unicode, bots and disconnect times intact in a full lobby', () => {
     const table = createTable('000007', 'Štěpán 🏡', 0, 'shortage')
     const names = ['"Jiří" \\', '庭園', 'Půl\ud83d', '🔑'.repeat(9), 'Zoe']

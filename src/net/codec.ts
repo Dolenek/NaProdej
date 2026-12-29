@@ -1,4 +1,4 @@
-import type { Round } from '../game/engine'
+import type { Move, Round } from '../game/engine'
 import { TURN_MS } from '../game/table.ts'
 import type { Player, TableView } from '../game/table'
 import type { GameMessage } from './protocol'
@@ -217,6 +217,13 @@ export function decode(data: Uint8Array): GameMessage {
     const n = uint()
     return TURN_MS - (n % 2 ? -(n + 1) / 2 : n / 2)
   }
+  function readMove(): Move {
+    const n = byte()
+    if (n === 0) return { kind: 'pass' }
+    if (n <= 28) return { kind: 'bid', amount: n }
+    if (n >= 33 && n <= 62) return { kind: 'sell', home: n - 32 }
+    throw new RangeError('Invalid move')
+  }
   function readRound(): Round {
     const header = byte()
     const phase = header & 16 ? 'sell' : 'buy'
@@ -330,25 +337,15 @@ export function decode(data: Uint8Array): GameMessage {
       case ACK:
         return { type: 'ack', ok: !!byte(), id: String(uint()) }
       case PLAY: {
-        const key = String(uint()),
+        // uint() bounds the ID and revision to nonnegative safe integers.
+        const id = String(uint()),
           match = uint(),
           revision = uint(),
-          round = byte(),
-          n = byte()
+          round = byte()
+        if (!match || !round) throw new RangeError('Invalid command')
         return {
           type: 'play',
-          command: {
-            id: key,
-            match,
-            revision,
-            round,
-            move:
-              n === 0
-                ? { kind: 'pass' }
-                : n < 32
-                  ? { kind: 'bid', amount: n }
-                  : { kind: 'sell', home: n - 32 },
-          },
+          command: { id, match, revision, round, move: readMove() },
         }
       }
       case STATE: {

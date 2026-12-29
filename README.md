@@ -62,10 +62,10 @@ Each guest negotiates an independent connection to the host. If a pair cannot op
 
 | Three-player game on localhost | Room management | Game data over WebRTC | Game data relayed by server |
 | ------------------------------ | --------------: | --------------------: | --------------------------: |
-| Direct WebRTC                  |       ≈ 10.5 kB |              ≈ 7.3 kB |                     **0 B** |
-| Both guests on WebSocket relay |        ≈ 1.4 kB |                   0 B |                   ≈ 15.3 kB |
+| Direct WebRTC                  |        ≈ 3.5 kB |              ≈ 3.1 kB |                     **0 B** |
+| Both guests on WebSocket relay |        ≈ 0.9 kB |                   0 B |                    ≈ 6.0 kB |
 
-The [browser test](tests/e2e/multiplayer.spec.ts) measures messages from room creation through final scores. It counts direct messages once at the sender and WebSocket messages on both sides of the server. It excludes the web download, network headers and control frames. Results vary with network conditions and the number of moves. [Measurement details](docs/TESTING.md#reading-the-network-measurements)
+The [browser test](tests/e2e/multiplayer.spec.ts) measures messages from room creation through final scores. It counts direct messages once at the sender and WebSocket messages on both sides of the server. The table shows medians from three local games per route, excluding the web download and transport overhead. The [detailed measurements](docs/TESTING.md#reading-the-network-measurements) also cover transport overhead, six seats and the original JSON protocol.
 
 **Play with people you trust.** The host has the entire game state. If they disconnect, the table waits five minutes for them to return in the same browser profile. Players can rejoin from the menu, the original link or the room code. After a minute away, an absent guest can be replaced by a bot for the rest of the match. Restarting the server closes online rooms.
 

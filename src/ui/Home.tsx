@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Clock3, Dices, Pencil, Users } from 'luci
 import { motion } from 'motion/react'
 import type { Mode } from '../game/engine'
 import { defaultProfile, session } from '../net/session'
-import { identity } from '../net/protocol'
+import { validProfile } from '../net/protocol'
 import { recentTable } from '../net/save'
 import shed from '../generated/menu-1.webp'
 import villa from '../generated/menu-17.webp'
@@ -36,7 +36,7 @@ export function Home({ inviteCode }: { inviteCode?: string }) {
   const suggested = t('Hráč', 'Player') + ' ' + (profile.avatar + 1)
   const enter = (action: 'create' | 'join' | 'solo') => {
     const current = { ...profile, name: profile.name.trim() || suggested }
-    if (!identity.safeParse(current).success) {
+    if (!validProfile(current)) {
       setInvalid(true)
       return
     }

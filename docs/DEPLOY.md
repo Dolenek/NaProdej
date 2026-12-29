@@ -72,6 +72,8 @@ Po načtení webu udržuje každý člověk se serverem jeden WebSocket pro spr�
 
 Registr místností je v paměti jedné instance Node.js. **Restart kontejneru ukončí existující místnosti.** Aktualizuj mezi partiemi. Spouštěj jednu repliku. Při připojení přes jedinou reverzní proxy se limit 180 nových spojení za minutu vztahuje společně na její IP adresu.
 
+Protokol v4 vyžaduje společnou aktualizaci webu a serveru. Starší záložka při připojení vyzve hráče k obnovení stránky. Uložené sólové partie v IndexedDB zůstávají čitelné. Pokud používáš vlastní mezipaměť před serverem, zachovej parametr `?v=` v klíči pro `/art/`. Každá ilustrace má vlastní verzi podle obsahu.
+
 ```sh
 docker compose logs --tail 100 game
 docker compose up --build --wait

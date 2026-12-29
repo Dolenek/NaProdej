@@ -3,8 +3,9 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { HOST, HOST_WAIT, MAX_SEATS } from '../src/net/constants.ts'
 import { addressed, unpack, unpackTargets } from '../src/net/frames.ts'
-import { incoming, protocolPath, VERSION } from '../src/net/protocol.ts'
-import type { Failure, Notification, Packet, PeerInfo } from '../src/net/protocol.ts'
+import { incoming, type Packet } from '../src/net/packets.ts'
+import { protocolPath, VERSION } from '../src/net/protocol.ts'
+import type { Failure, Notification, PeerInfo } from '../src/net/protocol.ts'
 
 interface Member {
   info: PeerInfo

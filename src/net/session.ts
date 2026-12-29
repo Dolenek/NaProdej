@@ -20,7 +20,7 @@ import {
 } from '../game/table'
 import type { Command, Table, TableView } from '../game/table'
 import { HOST, HOST_WAIT } from './constants'
-import { command, identity } from './protocol'
+import { validProfile } from './protocol'
 import type { Failure, GameMessage, PeerInfo, Profile, Ticket } from './protocol'
 import {
   forgetRecent,
@@ -143,12 +143,12 @@ export class Session {
     total = 3,
   ) {
     if (this.snapshot.status !== 'home') return
-    const valid = identity.safeParse(profile)
-    if (!valid.success || (action === 'join' && !/^\d{6}$/.test(code ?? ''))) {
+    const normalized = { name: profile.name.trim(), avatar: profile.avatar }
+    if (!validProfile(normalized) || (action === 'join' && !/^\d{6}$/.test(code ?? ''))) {
       this.update({ error: 'invalid' })
       return
     }
-    this.profile = valid.data
+    this.profile = normalized
     remember('name', this.profile.name)
     remember('avatar', String(this.profile.avatar))
     this.update({ ...fresh(), error: undefined, inviteCode: undefined })
@@ -273,9 +273,7 @@ export class Session {
     if (this.table) {
       if (message.type === 'sync') this.sendViews({ only: id })
       if (message.type !== 'play') return
-      const parsed = command.safeParse(message.command)
-      if (!parsed.success) return
-      const action = parsed.data
+      const action = message.command
       // Counters can restart on reload. Every accepted move advances the
       // revision, so a new move at a restored seat cannot alias an old one.
       const last = this.acked.get(id)

@@ -5,7 +5,8 @@ import { WebSocket } from 'ws'
 import { attachRooms } from '../server/rooms'
 import { addressed, groupFrames, SIGNAL, unpack } from '../src/net/frames'
 import { VERSION } from '../src/net/protocol'
-import type { Notification, Packet } from '../src/net/protocol'
+import type { Notification } from '../src/net/protocol'
+import { incoming, type Packet } from '../src/net/packets'
 
 let origin: string
 let http: ReturnType<typeof createServer>
@@ -55,6 +56,18 @@ async function client(code?: string, token?: string) {
 }
 
 describe('room service', () => {
+  it('trims names before checking the shared nickname and avatar limits', () => {
+    const parse = (name: unknown, avatar: unknown) =>
+      incoming.safeParse({ op: 'open', version: VERSION, profile: { name, avatar } })
+    expect(parse('  Jiří 🏡  ', 5)).toMatchObject({
+      success: true,
+      data: { profile: { name: 'Jiří 🏡', avatar: 5 } },
+    })
+    for (const name of ['', '   ', null, 2, 'a\u200bb', 'a\nb', 'X'.repeat(19)])
+      expect(parse(name, 0).success).toBe(false)
+    for (const avatar of [-1, 0.1, 6, '0', null]) expect(parse('Eva', avatar).success).toBe(false)
+  })
+
   it('delivers shared frames only to the selected guests and never lets a guest multicast', async () => {
     const host = await client()
     const { ticket } = await host.next('welcome')

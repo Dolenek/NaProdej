@@ -49,30 +49,42 @@ To check sound and motion by ear and eye, start a solo game with sound enabled. 
 
 ## Reading the network measurements
 
-The multiplayer suite observes WebSocket frames on every browser page. It counts UTF-8 bytes for text and raw bytes for binary messages received and sent at `/socket`. A forwarded message counts twice, once on the way into the server and once on the way out. The test also measures successful calls to `RTCDataChannel.send` in the browser. The report stores only byte totals.
+The [browser counters](../tests/e2e/network.ts) run on every player's page from room creation through final scores. They count UTF-8 bytes for text and raw bytes for binary messages. They exclude the rematch and web download.
 
 - **control** includes room registration, membership events, WebRTC setup, route changes and room locks.
-- **relay** includes binary game messages forwarded over WebSocket, including the four-byte address on the host's connection. A direct room must report zero relayed bytes.
-- **direct** counts game messages sent over WebRTC once, at the sender. A relay-only room must report zero direct bytes.
-
-The two three-player scenarios follow the same sequence of actions. Each plays ten classic auctions and ten selling rounds. The opening player raises the initial bid to two bills, another player bids three, and every remaining auction action is a pass. The first seller changes their selection before confirming, then the remaining sellers confirm concurrently. The test compares final standings across browsers before starting a rematch.
-
-The counters exclude static assets, protocol headers, transport keepalives and the rematch. These are application payloads. CPU use, real-world latency and the percentage of networks permitting direct connections require separate measurements.
+- **relay** counts game payloads on both sides of the server. An ordinary frame carries a one-byte guest address on the host's socket, or five bytes for IDs from 255 onwards. A group frame has a two-byte prefix. Its payload counts once on the way in and once per recipient on the way out.
+- **direct** counts successful calls to `RTCDataChannel.send` once at the sender. A direct room must have zero relayed game bytes. A relay-only room must have zero direct bytes.
+- **wsFramed** adds frame headers, extended lengths and client masking to WebSocket payloads. **rtcTransport** sums Chromium's `transport.bytesSent` from `getStats()` across peers. These counters already include the application data. Add the two transport counters together for a broader estimate.
 
 ### Local Chromium comparison
 
-These production builds used the same Playwright scenarios on loopback with external STUN disabled. The baseline at `16fea2a` adds measurement to the original JSON protocol. The binary build at `c8d112b` uses the same actions, with a fresh deal each time. The factors divide the original byte count by the new count.
+Production builds on loopback with external STUN disabled. The baseline at `16fea2a` instruments the original JSON protocol. The v4 build at `47ef7b6` uses the same actions. Each three-seat game plays ten auctions and ten sales, each six-seat game five of each. The first two bidders raise, remaining bidders pass, and sellers lock choices concurrently after the first seller changes their selection. The tests verify all browsers agree on the results.
 
-| Classic game        | Game bytes before → after | Game reduction | Control bytes before → after | Reduction including control |
-| ------------------- | ------------------------: | -------------: | ---------------------------: | --------------------------: |
-| Three seats, direct |            85,421 → 7,261 |          11.8× |              11,103 → 10,547 |                        5.4× |
-| Three seats, relay  |          229,343 → 15,314 |          15.0× |                1,651 → 1,371 |                       13.8× |
-| Six seats, relay    |          634,855 → 40,040 |          15.9× |                3,722 → 3,022 |                       14.8× |
+Each cell shows the median of three runs per revision, in bytes. Totals were calculated for each run before taking medians. Deals, starting seats, timing and ICE candidates can change the numbers.
 
-Run the comparison at each revision with `npm run build` followed by the command below. The starting seat, number of guest commands and ICE candidates can change the totals slightly.
+| Classic game        |             Game payload |        With room control |  With transport overhead |
+| ------------------- | -----------------------: | -----------------------: | -----------------------: |
+| Three seats, direct |   85,523 → 3,100 (27.6×) |   96,628 → 6,617 (14.6×) |  118,193 → 25,065 (4.7×) |
+| Three seats, relay  |  229,413 → 5,970 (38.4×) |  231,064 → 6,913 (33.4×) |  233,810 → 8,275 (28.3×) |
+| Six seats, relay    | 635,707 → 12,300 (51.7×) | 639,429 → 14,252 (44.9×) | 645,103 → 16,432 (39.3×) |
+
+For the last column a local test server measured changes in `socket.bytesRead` and `socket.bytesWritten` after the WebSocket upgrade, adding Chromium's WebRTC transport counter. This includes any heartbeat during the run. The browser's `wsFramed` estimate excludes those ping/pong frames. The difference was 0 or 24 bytes in the nine v4 runs. The comparison excludes the HTTP upgrade, TCP/IP headers and any HTTPS proxy. These byte ratios do not measure latency.
+
+To repeat the scenarios at each revision, run the following after installing dependencies. The current suite prints application and transport counters. The baseline prints application counters only.
 
 ```sh
-npx playwright test multiplayer --grep "classic · direct|classic · relay" --workers=1
+npm run build
+npx playwright test multiplayer --grep "classic · direct|classic · relay" --workers=1 --repeat-each=3
 ```
 
-Protocol v2 uses binary messages on both routes. During a turn the host still sends the complete private game view except for previous rounds. A new connection, a route change or a missing revision triggers a full snapshot. The server forwards opaque binary data and assigns each guest a room-local address. Authentication still uses the separate random ticket. Deploy the server and client together. A browser tab running the previous protocol needs a refresh. IndexedDB saves retain their own version.
+### Protocol and recovery
+
+Protocol v4 uses binary game messages on both routes. The host compares each private view with the preceding view for the same seat. It sends changed sections, the exact remaining time, newly completed rounds and the sender's receipt. The host can group byte-identical messages for explicitly selected relay recipients. The server checks each recipient's rate limit and forwards the opaque payload. Only the separate random ticket can reclaim a seat.
+
+Joining, changing routes or missing a revision triggers a full snapshot. If WebRTC closes during a move, the guest resends its unconfirmed command over the relay with the original ID and revision. The host recognizes a duplicate even if only the receipt was lost. Deploy the server and client together and refresh older tabs. IndexedDB saves retain version 1.
+
+### Loading checks
+
+In fresh Chromium profiles with Brotli and Czech text, the desktop menu (1366 × 768) went from 362,065 to 301,477 bytes and the phone menu (390 × 844) from 335,114 to 274,526 bytes. Opening the rules, then solo setup and the same first deal brought cumulative totals to 461,142 and 434,191 bytes respectively, down from 577,027 and 550,076. This compares the original build with the final client-side validation changes. Sum `encodedBodySize` across navigation and resource timing entries after fonts and images finish loading. With a fixed deal and reduced motion, all 24 screenshots matched pixel for pixel across Czech and English, both sizes and six views.
+
+The [interface tests](../tests/e2e/interface.spec.ts) check the menu font budget, fallback faces and all 30 original illustrations. With a simulated HTTP `Age` of 172,800 seconds, reopening the gallery went from 30 conditional requests to zero. The old 304 responses already omitted the image bodies. Each versioned illustration uses its own content hash. To regenerate the checked-in font subsets after updating Fontsource, see [the font script](../scripts/subset-fonts.py).

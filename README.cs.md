@@ -62,10 +62,10 @@ Každý hráč se připojuje k hostiteli zvlášť. Pokud se dvěma prohlížeč
 
 | Lokální partie ve třech  | Řízení místnosti | Hra přes WebRTC | Hra přeposlaná serverem |
 | ------------------------ | ---------------: | --------------: | ----------------------: |
-| Přímé WebRTC             |        ≈ 10,5 kB |        ≈ 7,3 kB |                 **0 B** |
-| Oba hosté přes WebSocket |         ≈ 1,4 kB |             0 B |               ≈ 15,3 kB |
+| Přímé WebRTC             |         ≈ 3,5 kB |        ≈ 3,1 kB |                 **0 B** |
+| Oba hosté přes WebSocket |         ≈ 0,9 kB |             0 B |                ≈ 6,0 kB |
 
-[Prohlížečový test](tests/e2e/multiplayer.spec.ts) měří zprávy od založení místnosti po výsledky. Přímé zprávy započítá jednou u odesílatele. U WebSocketu počítá příchozí i odchozí data serveru. Stažení webu, síťové hlavičky a řídicí rámce se nezapočítávají. Čísla se mění podle počtu tahů a sítě. [Podrobné měření](docs/TESTING.md#reading-the-network-measurements)
+[Prohlížečový test](tests/e2e/multiplayer.spec.ts) měří zprávy od založení místnosti po výsledky. Přímé zprávy započítá jednou u odesílatele. U WebSocketu počítá příchozí i odchozí data serveru. Tabulka uvádí mediány tří lokálních partií pro každý způsob spojení, bez stažení webu a režie přenosu. [Podrobné měření](docs/TESTING.md#reading-the-network-measurements) zahrnuje i režii, výsledky pro šest míst a porovnání s původním protokolem JSON.
 
 **Hraj s lidmi, kterým věříš.** Hostitel má u sebe celý stav partie. Na návrat po výpadku má pět minut ve stejném profilu prohlížeče. Hru lze obnovit z menu, původního odkazu i zadáním kódu. Za jiného odpojeného hráče může po minutě převzít místo bot. Restart serveru uzavře online místnosti.
 
